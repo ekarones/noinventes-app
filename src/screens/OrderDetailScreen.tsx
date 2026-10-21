@@ -11,9 +11,15 @@ import { formatDate, formatPrice } from '../utils/format';
 import { paymentMethodLabel } from '../utils/payment';
 import { cancelSale, fetchSaleDetail } from '../api/sales';
 import { downloadAndShareBoleta, fetchReceiptPayload } from '../api/boleta';
+import { emitSaleInvoice } from '../api/invoice';
+import { ApiError } from '../api/client';
+import type { EmitInvoicePayload } from '../api/invoice';
 import { usePrinter } from '../context/PrinterContext';
+import { useAuth } from '../context/AuthContext';
 import DashedLine from '../components/DashedLine';
-import type { SaleDetail } from '../types';
+import InvoiceSection from '../components/InvoiceSection';
+import EmitInvoiceSheet from '../components/EmitInvoiceSheet';
+import type { SaleDetail, SaleInvoice } from '../types';
 import type { OrdersStackParamList } from '../navigation/types';
 
 type Props = NativeStackScreenProps<OrdersStackParamList, 'OrderDetail'>;
@@ -29,6 +35,13 @@ export default function OrderDetailScreen({ route, navigation }: Props) {
   const [cancelling, setCancelling] = useState(false);
   const [printing, setPrinting] = useState(false);
   const printer = usePrinter();
+  const { tenant } = useAuth();
+  // SUNAT invoicing is plan-gated (features.facturacion).
+  const canEmit = tenant?.features?.facturacion === true;
+  const [emitOpen, setEmitOpen] = useState(false);
+  const [emitting, setEmitting] = useState(false);
+  // Takes precedence over the fetched/seed invoice once we emit here.
+  const [localInvoice, setLocalInvoice] = useState<SaleInvoice | null>(null);
 
   // The list/dashboard rows only carry partial data (e.g. no subtotal/notes, and
   // the dashboard has no line items). Fetch the full sale and prefer it for
@@ -50,6 +63,42 @@ export default function OrderDetailScreen({ route, navigation }: Props) {
   // Prefer the freshly-fetched detail; fall back to the row passed via params.
   const v = detail ?? sale;
   const items = detail?.items ?? null;
+  const invoice = localInvoice ?? v.invoice;
+
+  async function emitInvoice(payload: EmitInvoicePayload) {
+    if (emitting) return;
+    setEmitting(true);
+    try {
+      const inv = await emitSaleInvoice(sale.id, payload);
+      setLocalInvoice(inv);
+      setEmitOpen(false);
+      if (inv.status !== 'accepted') {
+        // 200: registered but failed/rejected — the section shows the reason + retry.
+        Alert.alert('Comprobante no aceptado', inv.errorMessage ?? 'SUNAT no aceptó el comprobante.');
+      }
+    } catch (e) {
+      if (e instanceof ApiError) {
+        if (e.status === 401) return; // handled globally
+        if (e.status === 409) {
+          // Already emitted elsewhere — reload to show the accepted receipt.
+          setEmitOpen(false);
+          fetchSaleDetail(sale.id).then(setDetail).catch(() => {});
+          Alert.alert('Ya emitido', 'Esta venta ya tiene un comprobante.');
+        } else if (e.status === 422) {
+          // Keep the form open so the user can fix the data.
+          Alert.alert('Datos inválidos', e.message);
+        } else {
+          // 403 (plan), 503 (sin token APIsPerú) u otro — mensaje del server.
+          setEmitOpen(false);
+          Alert.alert('No se pudo emitir', e.message);
+        }
+      } else {
+        Alert.alert('Error', 'Ocurrió un error. Inténtalo de nuevo.');
+      }
+    } finally {
+      setEmitting(false);
+    }
+  }
 
   async function handleDownload() {
     if (downloading) return;
@@ -232,6 +281,14 @@ export default function OrderDetailScreen({ route, navigation }: Props) {
           </View>
         </View>
 
+        {/* SUNAT electronic receipt */}
+        <InvoiceSection
+          invoice={invoice}
+          canEmit={canEmit}
+          onEmit={() => setEmitOpen(true)}
+          emitting={emitting}
+        />
+
         {/* Actions */}
         <View style={styles.actions}>
           <TouchableOpacity
@@ -276,6 +333,14 @@ export default function OrderDetailScreen({ route, navigation }: Props) {
 
         <Text style={styles.hint}>La boleta es el recibo interno (no es comprobante SUNAT).</Text>
       </ScrollView>
+
+      <EmitInvoiceSheet
+        visible={emitOpen}
+        onClose={() => setEmitOpen(false)}
+        onSubmit={emitInvoice}
+        submitting={emitting}
+        initialName={v.customerName}
+      />
     </View>
   );
 }

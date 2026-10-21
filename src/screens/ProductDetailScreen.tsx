@@ -23,6 +23,7 @@ import { formatPrice, formatPriceRange } from '../utils/format';
 import { variationLabel } from '../utils/cart';
 import { useCart } from '../context/CartContext';
 import { useToast } from '../context/ToastContext';
+import { usePosBranch } from '../context/PosBranchContext';
 import { hapticAdd } from '../utils/haptics';
 import ScreenHeader from '../components/ScreenHeader';
 import ProductQrModal from '../components/ProductQrModal';
@@ -44,6 +45,9 @@ export default function ProductDetailScreen({ route, navigation }: Props) {
   const insets = useSafeAreaInsets();
   const { addItem } = useCart();
   const { showToast } = useToast();
+  // null for a seller; the admin's selected sales branch (modo venta) so stock
+  // matches that branch.
+  const { branchId } = usePosBranch();
   const styles = useThemedStyles(makeStyles);
   const colors = useTheme();
   const { variationId } = route.params;
@@ -71,12 +75,12 @@ export default function ProductDetailScreen({ route, navigation }: Props) {
   // Load the full product on open: the listing omits descriptions and tags, so we
   // fetch the detail to back the info sheet (and refresh stock/price meanwhile).
   useEffect(() => {
-    fetchProduct(route.params.product.id).then(setProduct).catch(() => {});
-  }, [route.params.product.id]);
+    fetchProduct(route.params.product.id, branchId).then(setProduct).catch(() => {});
+  }, [route.params.product.id, branchId]);
 
   useEffect(() => {
     if (!isVariable) return;
-    fetchVariations(product.id)
+    fetchVariations(product.id, branchId)
       .then((vs) => {
         setVariations(vs);
         // Preselect the scanned variation, even at 0 stock — otherwise nothing is
@@ -89,16 +93,16 @@ export default function ProductDetailScreen({ route, navigation }: Props) {
       })
       .catch((e: any) => setVariationsError(e?.message ?? 'No se pudieron cargar las variantes.'))
       .finally(() => setLoadingVariations(false));
-  }, [isVariable, product.id, variationId]);
+  }, [isVariable, product.id, variationId, branchId]);
 
   // Pull-to-refresh: re-fetch the product (stock/price/image) and, if variable, its
   // variations — re-syncing the selected one to its new stock.
   async function onRefresh() {
     setRefreshing(true);
     try {
-      setProduct(await fetchProduct(product.id));
+      setProduct(await fetchProduct(product.id, branchId));
       if (isVariable) {
-        const vs = await fetchVariations(product.id);
+        const vs = await fetchVariations(product.id, branchId);
         setVariations(vs);
         setSelected((cur) => (cur ? vs.find((v) => v.id === cur.id) ?? null : null));
         setVariationsError(null);

@@ -20,23 +20,19 @@ import { FONT_FAMILY, ROW_PRESS_OPACITY } from '../theme/tokens';
 import { formatPrice } from '../utils/format';
 import { linePrice, variationLabel } from '../utils/cart';
 import { PAYMENT_METHODS } from '../utils/payment';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useCart } from '../context/CartContext';
 import { useToast } from '../context/ToastContext';
 import { useAuth } from '../context/AuthContext';
+import { usePosBranch } from '../context/PosBranchContext';
 import { createSale, type CreateSaleItem } from '../api/sales';
 import { createPaymentIntent, fetchPaymentIntentConfig } from '../api/paymentIntents';
-import { fetchAdminBranches } from '../api/admin/branches';
 import { lookupByCode } from '../api/products';
 import { ApiError, TIMEOUT_STATUS } from '../api/client';
 import { hapticSuccess } from '../utils/haptics';
 import DashedLine from '../components/DashedLine';
 import BottomSheet, { SheetOption } from '../components/BottomSheet';
-import type { AdminBranch, CartItem, PaymentMethod } from '../types';
+import type { CartItem, PaymentMethod } from '../types';
 import type { CartStackParamList, RootTabNavigation } from '../navigation/types';
-
-// Remembers the admin's last-used sales branch to pre-select it next time.
-const LAST_BRANCH_KEY = 'pos:lastBranchId';
 
 type Props = NativeStackScreenProps<CartStackParamList, 'Checkout'>;
 
@@ -90,10 +86,10 @@ export default function CheckoutScreen({ navigation }: Props) {
   const hasCulqi = tenant?.features?.culqi === true;
 
   // An admin selling from the POS must pick the branch the sale belongs to; a
-  // seller always uses their own branch and never sees this.
+  // seller always uses their own branch and never sees this. The branch comes
+  // from the shared context (chosen here or in Perfil, persisted across both).
   const isAdmin = user?.role === 'admin';
-  const [branches, setBranches] = useState<AdminBranch[]>([]);
-  const [branchId, setBranchId] = useState<number | null>(null);
+  const { branches, branchId, branchName, setBranchId } = usePosBranch();
   const [branchPickerOpen, setBranchPickerOpen] = useState(false);
   const [branchError, setBranchError] = useState<string | null>(null);
 
@@ -133,32 +129,6 @@ export default function CheckoutScreen({ navigation }: Props) {
     if (culqiConfigured === false && paymentMethod === 'link') setPaymentMethod('cash');
   }, [culqiConfigured, paymentMethod]);
 
-  // Load active branches for the admin branch picker, pre-selecting the last one
-  // used (or the only one, if there's just one).
-  useEffect(() => {
-    if (!isAdmin) return;
-    let alive = true;
-    (async () => {
-      try {
-        const all = await fetchAdminBranches();
-        const active = all.filter((b) => b.active);
-        if (!alive) return;
-        setBranches(active);
-        const saved = await AsyncStorage.getItem(LAST_BRANCH_KEY);
-        const savedId = saved ? Number(saved) : null;
-        if (savedId && active.some((b) => b.id === savedId)) setBranchId(savedId);
-        else if (active.length === 1) setBranchId(active[0].id);
-      } catch {
-        // Leave the picker empty; the server still enforces branch_id with a 422.
-      }
-    })();
-    return () => {
-      alive = false;
-    };
-  }, [isAdmin]);
-
-  const branchName = branchId == null ? null : branches.find((b) => b.id === branchId)?.name ?? null;
-
   async function handleSubmit() {
     if (submitting || items.length === 0 || paymentMethod === 'link') return;
 
@@ -197,11 +167,6 @@ export default function CheckoutScreen({ navigation }: Props) {
         items: payloadItems,
       });
 
-      if (isAdmin && branchId != null) {
-        // Remember the branch for the next sale.
-        AsyncStorage.setItem(LAST_BRANCH_KEY, String(branchId)).catch(() => {});
-      }
-
       clear();
       // Stock just changed — let the catalogue re-fetch next time it's shown.
       invalidateStock();
@@ -216,27 +181,14 @@ export default function CheckoutScreen({ navigation }: Props) {
       });
       navigation.popToTop();
     } catch (e) {
-      // Branch-specific validation (missing / inactive) shows inline on the picker;
-      // an inactive branch may have been disabled since we loaded the list, so
-      // refresh it too.
+      // Branch-specific validation (missing / inactive) shows inline on the picker.
       if (e instanceof ApiError && e.errors?.branch_id) {
         setBranchError(e.errors.branch_id[0]);
-        if (isAdmin) reloadBranches();
       } else {
         handleError(e);
       }
     } finally {
       setSubmitting(false);
-    }
-  }
-
-  // Refetch active branches (after an "inactive branch" error).
-  async function reloadBranches() {
-    try {
-      const all = await fetchAdminBranches();
-      setBranches(all.filter((b) => b.active));
-    } catch {
-      // Keep the current list; the server will still guard the next attempt.
     }
   }
 

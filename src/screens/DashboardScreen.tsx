@@ -7,6 +7,7 @@ import { useTheme, useThemedStyles } from '../theme/theme';
 import { FONT_FAMILY } from '../theme/tokens';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
+import { usePosBranch } from '../context/PosBranchContext';
 import { fetchStatistics } from '../api/sales';
 import { fetchProduct } from '../api/products';
 import { ApiError } from '../api/client';
@@ -31,6 +32,7 @@ export default function DashboardScreen() {
   const navigation = useNavigation<DashboardNavigation>();
   const { user } = useAuth();
   const { showToast } = useToast();
+  const { branchId } = usePosBranch();
   const styles = useThemedStyles(makeStyles);
   const colors = useTheme();
 
@@ -68,7 +70,7 @@ export default function DashboardScreen() {
     if (openingKey) return;
     setOpeningKey(topProductKey(tp));
     try {
-      const product = await fetchProduct(tp.productId);
+      const product = await fetchProduct(tp.productId, branchId);
       navigation.navigate('ProductDetail', { product, variationId: tp.variationId ?? undefined });
     } catch (e) {
       if (e instanceof ApiError && e.status === 404) {
@@ -93,6 +95,7 @@ export default function DashboardScreen() {
         notes: null,
         itemsCount: sale.itemsCount,
         createdAt: sale.createdAt,
+        invoice: null, // seed row; the detail re-fetches the real invoice state
       },
     });
   }

@@ -1,5 +1,6 @@
 import { apiRequest } from '../client';
 import { mapMeta } from '../products';
+import { mapInvoice, type RawInvoice } from '../invoice';
 import type { PaginationMeta } from '../products';
 import type { CancelResult, SaleSortBy, SortDir } from '../sales';
 import type {
@@ -27,6 +28,7 @@ type RawAdminSaleRow = {
   deleted_at?: string | null;
   seller: RawUserRef;
   branch: RawBranchRef;
+  invoice?: RawInvoice | null;
 };
 
 type RawAdminSaleItem = {
@@ -55,6 +57,7 @@ type RawAdminSaleDetail = {
   seller: RawUserRef;
   branch: RawBranchRef;
   items: RawAdminSaleItem[];
+  invoice?: RawInvoice | null;
 };
 
 // ---- Mappers ----
@@ -73,6 +76,7 @@ function mapRow(r: RawAdminSaleRow): AdminSaleSummary {
     deletedAt: r.deleted_at ?? null,
     seller: r.seller ?? null,
     branch: r.branch ?? null,
+    invoice: mapInvoice(r.invoice),
   };
 }
 
@@ -104,6 +108,7 @@ function mapDetail(s: RawAdminSaleDetail): AdminSaleDetail {
     seller: s.seller ?? null,
     branch: s.branch ?? null,
     items: (s.items ?? []).map(mapItem),
+    invoice: mapInvoice(s.invoice),
   };
 }
 
@@ -175,6 +180,7 @@ export async function fetchAdminSaleSummaryById(id: number): Promise<AdminSaleSu
     deletedAt: d.deletedAt,
     seller: d.seller,
     branch: d.branch,
+    invoice: d.invoice,
   };
 }
 

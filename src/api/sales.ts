@@ -1,5 +1,6 @@
 import { apiRequest } from './client';
 import { mapMeta } from './products';
+import { mapInvoice, type RawInvoice } from './invoice';
 import type { PaginationMeta } from './products';
 import type {
   DashboardStats,
@@ -40,6 +41,7 @@ type RawSaleFull = {
   notes: string | null;
   items_count: number;
   created_at: string;
+  invoice?: RawInvoice | null;
 };
 
 function summaryFromFull(s: RawSaleFull): SaleSummary {
@@ -56,6 +58,7 @@ function summaryFromFull(s: RawSaleFull): SaleSummary {
     // response that left it out.
     itemsCount: s.items_count,
     createdAt: s.created_at,
+    invoice: mapInvoice(s.invoice),
   };
 }
 
@@ -82,6 +85,7 @@ type RawSaleRow = {
   notes: string | null;
   items_count: number;
   created_at: string;
+  invoice?: RawInvoice | null;
 };
 
 function mapRow(r: RawSaleRow): SaleSummary {
@@ -95,6 +99,7 @@ function mapRow(r: RawSaleRow): SaleSummary {
     notes: r.notes,
     itemsCount: r.items_count,
     createdAt: r.created_at,
+    invoice: mapInvoice(r.invoice),
   };
 }
 
@@ -124,6 +129,7 @@ type RawSaleDetail = {
   created_at: string;
   branch: { id: number; name: string } | null;
   items: RawSaleItem[];
+  invoice?: RawInvoice | null;
 };
 
 function mapItem(i: RawSaleItem): SaleItem {
@@ -154,6 +160,7 @@ export async function fetchSaleDetail(id: number): Promise<SaleDetail> {
     createdAt: s.created_at,
     branch: s.branch,
     items: s.items.map(mapItem),
+    invoice: mapInvoice(s.invoice),
   };
 }
 
@@ -172,6 +179,7 @@ export async function fetchSaleSummaryById(id: number): Promise<SaleSummary> {
     notes: d.notes,
     itemsCount: d.itemsCount,
     createdAt: d.createdAt,
+    invoice: d.invoice,
   };
 }
 

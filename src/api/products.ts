@@ -146,6 +146,10 @@ export type FetchProductsParams = {
   sortDir?: SortDir;
   page?: number;
   perPage?: number;
+  // Admin-only: scope stock to a branch. The server ignores it for sellers (their
+  // branch is fixed) and 422s if it isn't a branch of this tenant. An admin who
+  // omits it sees stock 0, so the POS passes the selected sales branch.
+  branchId?: number | null;
 };
 
 export async function fetchProducts(
@@ -156,6 +160,7 @@ export async function fetchProducts(
   if (params.categoryId) query.set('category_id', String(params.categoryId));
   if (params.sortBy) query.set('sort_by', params.sortBy);
   if (params.sortDir) query.set('sort_dir', params.sortDir);
+  if (params.branchId) query.set('branch_id', String(params.branchId));
   query.set('per_page', String(params.perPage ?? 30));
   query.set('page', String(params.page ?? 1));
 
@@ -171,13 +176,18 @@ export async function fetchProducts(
 // products"). For variable products the server returns final_price = "desde"
 // (min of its variations). Throws ApiError 404 if it no longer exists / isn't
 // visible to the seller.
-export async function fetchProduct(id: number): Promise<Product> {
-  const res = await apiRequest<{ product: RawProduct }>(`/products/${id}`);
+export async function fetchProduct(id: number, branchId?: number | null): Promise<Product> {
+  const q = branchId ? `?branch_id=${branchId}` : '';
+  const res = await apiRequest<{ product: RawProduct }>(`/products/${id}${q}`);
   return mapProduct(res.product);
 }
 
-export async function fetchVariations(productId: number): Promise<Variation[]> {
-  const res = await apiRequest<{ data: RawVariation[] }>(`/products/${productId}/variations`);
+export async function fetchVariations(
+  productId: number,
+  branchId?: number | null
+): Promise<Variation[]> {
+  const q = branchId ? `?branch_id=${branchId}` : '';
+  const res = await apiRequest<{ data: RawVariation[] }>(`/products/${productId}/variations${q}`);
   return res.data.map(mapVariation);
 }
 
@@ -188,12 +198,13 @@ export type LookupResult =
   | { type: 'product'; product: Product; variation: null }
   | { type: 'variation'; product: Product; variation: Variation };
 
-export async function lookupByCode(code: string): Promise<LookupResult> {
+export async function lookupByCode(code: string, branchId?: number | null): Promise<LookupResult> {
+  const branchQ = branchId ? `&branch_id=${branchId}` : '';
   const res = await apiRequest<{
     type: 'product' | 'variation';
     product: RawProduct;
     variation: RawVariation | null;
-  }>(`/lookup?code=${encodeURIComponent(code)}`);
+  }>(`/lookup?code=${encodeURIComponent(code)}${branchQ}`);
 
   const product = mapProduct(res.product);
   if (res.type === 'variation' && res.variation) {

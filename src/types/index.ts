@@ -104,6 +104,20 @@ export type PrintPayload = {
 
 export type PaymentMethod = 'cash' | 'transfer' | 'yape' | 'plin' | 'pos';
 
+// SUNAT electronic receipt attached to a sale (via APIsPerú). `null` on a sale
+// until it's emitted. `accepted`/`rejected` are terminal; `failed` is retryable;
+// `pending` only exists while the emit request is in flight.
+export type SaleInvoiceStatus = 'pending' | 'accepted' | 'rejected' | 'failed';
+export type SaleInvoice = {
+  id: number;
+  tipoDoc: string; // "01" factura | "03" boleta
+  serie: string;
+  correlativo: number;
+  displayNumber: string;
+  status: SaleInvoiceStatus;
+  errorMessage: string | null; // present when status is rejected/failed
+};
+
 // A sale row from GET /sales (list) and the result of POST /sales. The list
 // endpoint returns only an item count, not the line items.
 export type SaleSummary = {
@@ -116,6 +130,8 @@ export type SaleSummary = {
   notes: string | null;
   itemsCount: number;
   createdAt: string; // ISO 8601 with server timezone
+  // SUNAT receipt state, or null if never emitted.
+  invoice: SaleInvoice | null;
 };
 
 // A single line of a sale (snapshotted at sale time). productName already
@@ -145,6 +161,8 @@ export type SaleDetail = {
   createdAt: string;
   branch: { id: number; name: string } | null;
   items: SaleItem[];
+  // SUNAT receipt state, or null if never emitted.
+  invoice: SaleInvoice | null;
 };
 
 // ---- Dashboard (GET /sales/statistics) ----

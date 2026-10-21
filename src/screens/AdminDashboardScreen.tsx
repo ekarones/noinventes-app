@@ -117,6 +117,7 @@ export default function AdminDashboardScreen() {
         createdAt: sale.createdAt,
         seller: sale.seller,
         branch: sale.branch,
+        invoice: null, // seed row; the detail re-fetches the real invoice state
       },
     });
   }

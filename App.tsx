@@ -23,6 +23,7 @@ import ChatFab from './src/components/ChatFab';
 import { colors } from './src/theme/colors';
 import { ThemeProvider } from './src/theme/theme';
 import { PosModeProvider } from './src/context/PosModeContext';
+import { PosBranchProvider } from './src/context/PosBranchContext';
 
 function Root() {
   const { user, initializing, suspended } = useAuth();
@@ -66,26 +67,31 @@ function Root() {
     // POS screens scope to the admin's own data server-side.
     content = (
       <ThemeProvider role="seller">
-        <PosModeProvider value={{ isAdminPos: true, enter: () => {}, exit: () => setAdminSelling(false) }}>
-          <CartProvider>
-            <NavigationContainer>
-              <AppNavigator />
-            </NavigationContainer>
-            <ChatFab />
-          </CartProvider>
-        </PosModeProvider>
+        <PosBranchProvider>
+          <PosModeProvider value={{ isAdminPos: true, enter: () => {}, exit: () => setAdminSelling(false) }}>
+            <CartProvider>
+              <NavigationContainer>
+                <AppNavigator />
+              </NavigationContainer>
+              <ChatFab />
+            </CartProvider>
+          </PosModeProvider>
+        </PosBranchProvider>
       </ThemeProvider>
     );
   } else if (user.role === 'admin') {
-    // Admins get their own navigator; "Vender" steps into the POS above.
+    // Admins get their own navigator; "Vender" steps into the POS above. The
+    // branch provider is shared so the sales branch picked in Perfil persists.
     content = (
       <ThemeProvider role="admin">
-        <PosModeProvider value={{ isAdminPos: false, enter: () => setAdminSelling(true), exit: () => {} }}>
-          <NavigationContainer>
-            <AdminNavigator />
-          </NavigationContainer>
-          <ChatFab />
-        </PosModeProvider>
+        <PosBranchProvider>
+          <PosModeProvider value={{ isAdminPos: false, enter: () => setAdminSelling(true), exit: () => {} }}>
+            <NavigationContainer>
+              <AdminNavigator />
+            </NavigationContainer>
+            <ChatFab />
+          </PosModeProvider>
+        </PosBranchProvider>
       </ThemeProvider>
     );
   } else {

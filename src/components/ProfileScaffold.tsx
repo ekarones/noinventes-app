@@ -10,7 +10,9 @@ import { FONT_FAMILY, ROW_PRESS_OPACITY } from '../theme/tokens';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { usePosMode } from '../context/PosModeContext';
+import { usePosBranch } from '../context/PosBranchContext';
 import { ApiError } from '../api/client';
+import BottomSheet, { SheetOption } from './BottomSheet';
 
 const APP_VERSION = Constants.expoConfig?.version ?? '1.0.0';
 
@@ -40,7 +42,9 @@ export default function ProfileScaffold({ roleBadge, rows, support }: Props) {
   const { user, signOut, refresh } = useAuth();
   const { showToast } = useToast();
   const pos = usePosMode();
+  const posBranch = usePosBranch();
   const [syncing, setSyncing] = useState(false);
+  const [branchPickerOpen, setBranchPickerOpen] = useState(false);
 
   // An admin switches between the admin panel and the seller POS ("modo venta")
   // from here — the mode swap lives in Perfil, not in a tab.
@@ -131,6 +135,31 @@ export default function ProfileScaffold({ roleBadge, rows, support }: Props) {
             </View>
           ))}
         </View>
+
+        {/* Sales branch (admin only): the branch sales are registered against. */}
+        {isAdmin && (
+          <View style={styles.branchCard}>
+            <Text style={styles.branchLabel}>Sucursal de venta</Text>
+            <TouchableOpacity
+              style={styles.branchField}
+              onPress={() => setBranchPickerOpen(true)}
+              activeOpacity={ROW_PRESS_OPACITY}
+              accessibilityRole="button"
+            >
+              <Ionicons name="storefront-outline" size={18} color={colors.primary} />
+              <Text
+                style={[styles.branchValue, !posBranch.branchName && styles.branchPlaceholder]}
+                numberOfLines={1}
+              >
+                {posBranch.branchName ?? 'Elegir sucursal'}
+              </Text>
+              <Ionicons name="chevron-down" size={18} color="rgba(22, 33, 58, 0.4)" />
+            </TouchableOpacity>
+            <Text style={styles.branchHint}>
+              Tus ventas en modo venta se registran en esta sucursal.
+            </Text>
+          </View>
+        )}
 
         {/* Mode switch (admin only): admin panel ⇄ seller POS */}
         {isAdmin && (
@@ -227,6 +256,27 @@ export default function ProfileScaffold({ roleBadge, rows, support }: Props) {
           </TouchableOpacity>
         </View>
       </ScrollView>
+
+      {isAdmin && (
+        <BottomSheet
+          visible={branchPickerOpen}
+          onClose={() => setBranchPickerOpen(false)}
+          title="Sucursal de venta"
+          scrollable
+        >
+          {posBranch.branches.map((b) => (
+            <SheetOption
+              key={b.id}
+              label={b.name}
+              active={b.id === posBranch.branchId}
+              onPress={() => {
+                posBranch.setBranchId(b.id);
+                setBranchPickerOpen(false);
+              }}
+            />
+          ))}
+        </BottomSheet>
+      )}
     </View>
   );
 }
@@ -333,6 +383,39 @@ const makeStyles = (colors: Palette) =>
       color: 'rgba(22, 33, 58, 0.45)',
     },
     dataValue: { flex: 1, textAlign: 'right', fontSize: 14, fontFamily: FONT_FAMILY.extrabold, color: colors.primary },
+
+    // ---- Sales branch (admin) ----
+    branchCard: {
+      backgroundColor: colors.surface,
+      borderRadius: 18,
+      padding: 16,
+      gap: 10,
+      shadowColor: '#16213a',
+      shadowOpacity: 0.07,
+      shadowRadius: 3,
+      shadowOffset: { width: 0, height: 1 },
+      elevation: 1,
+    },
+    branchLabel: {
+      fontSize: 11.5,
+      fontFamily: FONT_FAMILY.black,
+      letterSpacing: 0.6,
+      textTransform: 'uppercase',
+      color: colors.textSecondary,
+    },
+    branchField: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 10,
+      height: 50,
+      paddingHorizontal: 14,
+      borderWidth: 1.5,
+      borderColor: colors.controlBorder,
+      borderRadius: 14,
+    },
+    branchValue: { flex: 1, fontSize: 15.5, fontFamily: FONT_FAMILY.extrabold, color: colors.primary },
+    branchPlaceholder: { fontFamily: FONT_FAMILY.bold, color: 'rgba(22, 33, 58, 0.35)' },
+    branchHint: { fontSize: 11.5, fontFamily: FONT_FAMILY.bold, color: colors.textSecondary, lineHeight: 16 },
 
     // ---- Mode switch (admin) ----
     modeBtn: {

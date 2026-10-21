@@ -69,6 +69,7 @@ const SELLER_SECTIONS: Section[] = [
     steps: [
       'Buscá por cliente o por N° de venta, y filtrá por fecha o método de pago.',
       'Abrí una venta para ver su boleta, compartirla o imprimirla.',
+      'Emití el comprobante SUNAT (boleta/factura) desde el detalle de la venta, si tu plan lo incluye.',
       'Podés anular una venta: el stock vuelve a tu sucursal.',
     ],
   },
@@ -111,8 +112,8 @@ const ADMIN_SECTIONS: Section[] = [
     icon: 'cart-outline',
     title: 'Vender (modo venta)',
     steps: [
-      'Entrá a modo venta desde tu Perfil → "Entrar a modo venta".',
-      'Armá el carrito desde el catálogo y, en Cobrar, elegí la sucursal donde se registra la venta.',
+      'En tu Perfil elegí la "Sucursal de venta" y tocá "Entrar a modo venta".',
+      'Armá el carrito desde el catálogo y cobrá; la venta se registra en la sucursal elegida (podés cambiarla también en Cobrar).',
       'En "Ventas" ves solo las que vos registraste; para ver todas usá Ventas del panel.',
       'Volvé al panel desde Perfil → "Volver al panel de administración".',
     ],
@@ -124,7 +125,7 @@ const ADMIN_SECTIONS: Section[] = [
     steps: [
       'Ve todas las ventas del comercio, de cualquier vendedor y sucursal.',
       'Filtrá por fecha, método, sucursal o vendedor.',
-      'Abrí una venta para su boleta, imprimirla o anularla.',
+      'Abrí una venta para su boleta, imprimirla, anularla, o emitir el comprobante SUNAT (plan Business).',
     ],
   },
   {

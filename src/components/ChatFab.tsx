@@ -29,6 +29,7 @@ const GREETING = '¡Hola! 👋 Soy el asistente de No inventes. ¿En qué te pue
 const SUGGESTIONS = [
   '¿Cuánto vendí hoy?',
   'Productos más vendidos',
+  'Ventas por categoría',
   'Últimas ventas',
   '¿Cuánto cobré con Yape?',
 ];

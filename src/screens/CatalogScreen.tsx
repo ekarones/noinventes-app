@@ -13,6 +13,7 @@ import { FONT_FAMILY, ROW_PRESS_OPACITY } from '../theme/tokens';
 import { formatPriceRange } from '../utils/format';
 import { useCart } from '../context/CartContext';
 import { useToast } from '../context/ToastContext';
+import { usePosBranch } from '../context/PosBranchContext';
 import { useDebounce } from '../hooks/useDebounce';
 import { hapticAdd } from '../utils/haptics';
 import { PRODUCT_SORT_OPTIONS, SELLER_DEFAULT_SORT } from '../utils/sortOptions';
@@ -65,6 +66,9 @@ export default function CatalogScreen({ navigation }: Props) {
   const colors = useTheme();
   const { addItem, stockVersion } = useCart();
   const { showToast } = useToast();
+  // null for a seller (no provider / fixed branch); the admin's selected sales
+  // branch in modo venta, so the catalog's stock matches that branch.
+  const { branchId } = usePosBranch();
 
   const [categories, setCategories] = useState<Category[]>([]);
   const [categoryId, setCategoryId] = useState<number | null>(null);
@@ -107,8 +111,9 @@ export default function CatalogScreen({ navigation }: Props) {
         sortDir: sort.sortDir,
         page,
         perPage: PER_PAGE,
+        branchId,
       }),
-    [query, categoryId, sort]
+    [query, categoryId, sort, branchId]
   );
   const list = usePagedList<Product>(fetchPage, 'No se pudieron cargar los productos.');
 
@@ -133,7 +138,7 @@ export default function CatalogScreen({ navigation }: Props) {
   async function handleScanned(code: string) {
     setScannerVisible(false);
     try {
-      const result = await lookupByCode(code);
+      const result = await lookupByCode(code, branchId);
       navigation.navigate('ProductDetail', {
         product: result.product,
         variationId: result.variation?.id,

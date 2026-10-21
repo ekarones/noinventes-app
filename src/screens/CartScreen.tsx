@@ -19,6 +19,7 @@ import { FONT_FAMILY, HIT_SLOP, ROW_PRESS_OPACITY } from '../theme/tokens';
 import { formatPrice, roundMoney, toCents } from '../utils/format';
 import { useCart } from '../context/CartContext';
 import { useToast } from '../context/ToastContext';
+import { usePosBranch } from '../context/PosBranchContext';
 import { lookupByCode } from '../api/products';
 import { ApiError } from '../api/client';
 import { linePrice, lineImageUrl, lineStock, variationLabel } from '../utils/cart';
@@ -46,6 +47,8 @@ export default function CartScreen() {
     clear,
   } = useCart();
   const { showToast } = useToast();
+  // null for a seller; the admin's selected sales branch (modo venta).
+  const { branchId } = usePosBranch();
   const navigation = useNavigation<NativeStackNavigationProp<CartStackParamList>>();
   const styles = useThemedStyles(makeStyles);
   const colors = useTheme();
@@ -77,7 +80,7 @@ export default function CartScreen() {
   async function handleScanned(code: string) {
     setScannerVisible(false);
     try {
-      const result = await lookupByCode(code);
+      const result = await lookupByCode(code, branchId);
 
       // Effective stock at the seller's branch (variation overrides product).
       const stock = result.variation?.stock ?? result.product.stock;

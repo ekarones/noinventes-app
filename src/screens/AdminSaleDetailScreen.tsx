@@ -15,10 +15,16 @@ import {
   fetchAdminTrashDetail,
 } from '../api/admin/sales';
 import { downloadAndShareAdminBoleta, fetchAdminReceiptPayload } from '../api/admin/boleta';
+import { emitAdminSaleInvoice } from '../api/invoice';
+import { ApiError } from '../api/client';
+import type { EmitInvoicePayload } from '../api/invoice';
 import { usePrinter } from '../context/PrinterContext';
+import { useAuth } from '../context/AuthContext';
 import PrinterSheet from '../components/PrinterSheet';
 import DashedLine from '../components/DashedLine';
-import type { AdminSaleDetail } from '../types';
+import InvoiceSection from '../components/InvoiceSection';
+import EmitInvoiceSheet from '../components/EmitInvoiceSheet';
+import type { AdminSaleDetail, SaleInvoice } from '../types';
 import type { AdminSalesStackParamList } from '../navigation/types';
 
 type Props = NativeStackScreenProps<AdminSalesStackParamList, 'AdminSaleDetail'>;
@@ -35,6 +41,10 @@ export default function AdminSaleDetailScreen({ route, navigation }: Props) {
   const [printing, setPrinting] = useState(false);
   const [printerOpen, setPrinterOpen] = useState(false);
   const printer = usePrinter();
+  const { tenant } = useAuth();
+  const [emitOpen, setEmitOpen] = useState(false);
+  const [emitting, setEmitting] = useState(false);
+  const [localInvoice, setLocalInvoice] = useState<SaleInvoice | null>(null);
 
   useFocusEffect(
     useCallback(() => {
@@ -58,6 +68,41 @@ export default function AdminSaleDetailScreen({ route, navigation }: Props) {
   // deletedAt) can't be cancelled again.
   const isCancelled = trashed || !!detail?.deletedAt || !!sale.deletedAt;
   const deletedAt = detail?.deletedAt ?? sale.deletedAt ?? null;
+
+  // SUNAT invoicing: plan-gated, and never on a cancelled sale.
+  const invoice = localInvoice ?? v.invoice;
+  const canEmit = tenant?.features?.facturacion === true && !isCancelled;
+
+  async function emitInvoice(payload: EmitInvoicePayload) {
+    if (emitting) return;
+    setEmitting(true);
+    try {
+      const inv = await emitAdminSaleInvoice(sale.id, payload);
+      setLocalInvoice(inv);
+      setEmitOpen(false);
+      if (inv.status !== 'accepted') {
+        Alert.alert('Comprobante no aceptado', inv.errorMessage ?? 'SUNAT no aceptó el comprobante.');
+      }
+    } catch (e) {
+      if (e instanceof ApiError) {
+        if (e.status === 401) return;
+        if (e.status === 409) {
+          setEmitOpen(false);
+          fetchAdminSaleDetail(sale.id).then(setDetail).catch(() => {});
+          Alert.alert('Ya emitido', 'Esta venta ya tiene un comprobante.');
+        } else if (e.status === 422) {
+          Alert.alert('Datos inválidos', e.message);
+        } else {
+          setEmitOpen(false);
+          Alert.alert('No se pudo emitir', e.message);
+        }
+      } else {
+        Alert.alert('Error', 'Ocurrió un error. Inténtalo de nuevo.');
+      }
+    } finally {
+      setEmitting(false);
+    }
+  }
 
   async function handleDownload() {
     if (downloading) return;
@@ -271,6 +316,14 @@ export default function AdminSaleDetailScreen({ route, navigation }: Props) {
           </View>
         </View>
 
+        {/* SUNAT electronic receipt */}
+        <InvoiceSection
+          invoice={invoice}
+          canEmit={canEmit}
+          onEmit={() => setEmitOpen(true)}
+          emitting={emitting}
+        />
+
         {/* Actions */}
         <View style={styles.actions}>
           <TouchableOpacity
@@ -329,6 +382,14 @@ export default function AdminSaleDetailScreen({ route, navigation }: Props) {
       </ScrollView>
 
       <PrinterSheet visible={printerOpen} onClose={() => setPrinterOpen(false)} />
+
+      <EmitInvoiceSheet
+        visible={emitOpen}
+        onClose={() => setEmitOpen(false)}
+        onSubmit={emitInvoice}
+        submitting={emitting}
+        initialName={v.customerName}
+      />
     </View>
   );
 }

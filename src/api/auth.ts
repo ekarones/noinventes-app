@@ -29,7 +29,7 @@ export type TenantInfo = {
   subdomain: string;
   name: string;
   plan: PlanName;
-  features: { culqi?: boolean } & Record<string, boolean>;
+  features: { culqi?: boolean; facturacion?: boolean } & Record<string, boolean>;
 };
 
 type LoginResponse = {
