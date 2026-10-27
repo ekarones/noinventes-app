@@ -146,6 +146,20 @@ export default function OrderDetailScreen({ route, navigation }: Props) {
 
   const busy = downloading || cancelling || printing;
 
+  // Label the PDF button + hint by the comprobante's fiscal state (the download
+  // endpoint is unchanged; the server picks fiscal vs. internal by SaleInvoice).
+  const hasAcceptedInvoice = invoice?.status === 'accepted';
+  const pdfLabel = hasAcceptedInvoice
+    ? invoice?.tipoDoc === '01'
+      ? 'Descargar factura (PDF)'
+      : 'Descargar boleta (PDF)'
+    : 'Descargar ticket (PDF)';
+  const receiptHint = hasAcceptedInvoice
+    ? invoice?.voidedAt
+      ? 'El comprobante SUNAT fue anulado (comunicación de baja).'
+      : `Comprobante SUNAT válido: ${invoice?.displayNumber}.`
+    : 'La boleta es el recibo interno (no es comprobante SUNAT).';
+
   // The server composes the receipt from the sale id, so this no longer waits
   // for the line items to arrive — it used to, back when the app built the
   // ESC/POS itself and needed them.
@@ -300,7 +314,7 @@ export default function OrderDetailScreen({ route, navigation }: Props) {
           >
             <Ionicons name="download-outline" size={18} color={colors.onChrome} />
             <Text style={styles.pdfText}>
-              {downloading ? 'Generando boleta…' : 'Descargar boleta (PDF)'}
+              {downloading ? 'Generando PDF…' : pdfLabel}
             </Text>
           </TouchableOpacity>
 
@@ -331,7 +345,7 @@ export default function OrderDetailScreen({ route, navigation }: Props) {
           </TouchableOpacity>
         </View>
 
-        <Text style={styles.hint}>La boleta es el recibo interno (no es comprobante SUNAT).</Text>
+        <Text style={styles.hint}>{receiptHint}</Text>
       </ScrollView>
 
       <EmitInvoiceSheet

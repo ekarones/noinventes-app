@@ -1,8 +1,7 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import {
-  KeyboardAvoidingView,
+  Keyboard,
   Modal,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -57,9 +56,32 @@ export default function BottomSheet({
   const sheetPad = SPACING.sm + insets.bottom + SPACING.md;
   const scrollMax = screenH * 0.7 - headerH - footerH - sheetPad - SPACING.md;
 
+  // Measured keyboard height. KeyboardAvoidingView is unreliable on Android inside
+  // a transparent Modal here (it didn't lift the sheet), so we track the real
+  // height and lift the sheet by it — the same approach the chat sheet needed.
+  const [kbHeight, setKbHeight] = useState(0);
+  useEffect(() => {
+    if (!keyboardAware) return;
+    const show = Keyboard.addListener('keyboardDidShow', (e) =>
+      setKbHeight(e.endCoordinates?.height ?? 0)
+    );
+    const hide = Keyboard.addListener('keyboardDidHide', () => setKbHeight(0));
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, [keyboardAware]);
+
+  // Keyboard-aware forms: push the content up with the sheet's OWN bottom padding
+  // (= keyboard height) instead of lifting the whole sheet. The sheet stays
+  // anchored to the screen bottom, so its background fills the space behind the
+  // keyboard — no dark gap — while every field clears the keyboard. A taller cap
+  // while it's up leaves room for the extra padding without clipping the top.
+  const kbUp = keyboardAware && kbHeight > 0;
   const sheetStyle = [
     styles.sheet,
-    { paddingBottom: insets.bottom + SPACING.md },
+    { paddingBottom: (kbUp ? kbHeight : insets.bottom) + SPACING.md },
+    kbUp && ({ maxHeight: '94%' } as const),
     scrollable && styles.sheetCapped,
   ];
 
@@ -79,6 +101,10 @@ export default function BottomSheet({
           {children}
         </ScrollView>
       ) : (
+        // Keep the tree stable (no conditional ScrollView wrapper): switching the
+        // wrapper when the keyboard toggles remounts the inputs, drops focus, and
+        // the keyboard flickers open/closed in a loop. A keyboard-aware form is
+        // instead lifted whole above the keyboard (see the overlay below).
         children
       )}
       {footer != null && (
@@ -90,15 +116,14 @@ export default function BottomSheet({
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       {keyboardAware ? (
-        <KeyboardAvoidingView
-          style={styles.overlay}
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        >
+        // The sheet stays anchored to the bottom; its own paddingBottom (above)
+        // lifts the content over the keyboard while the background fills behind it.
+        <View style={styles.overlay}>
           {/* Only the area above the sheet dismisses it — a tap inside a field
               must not close the form. */}
           <Pressable style={styles.overlayFill} onPress={onClose} />
           <View style={sheetStyle}>{body}</View>
-        </KeyboardAvoidingView>
+        </View>
       ) : (
         // Same shape as the keyboard-aware branch: the backdrop is a separate
         // Pressable ABOVE the sheet, and the sheet itself is a plain View. It

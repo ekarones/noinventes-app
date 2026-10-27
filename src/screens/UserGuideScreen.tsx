@@ -126,6 +126,7 @@ const ADMIN_SECTIONS: Section[] = [
       'Ve todas las ventas del comercio, de cualquier vendedor y sucursal.',
       'Filtrá por fecha, método, sucursal o vendedor.',
       'Abrí una venta para su boleta, imprimirla, anularla, o emitir el comprobante SUNAT (plan Business).',
+      'Podés anular un comprobante ya emitido (solo facturas aceptadas, hasta 7 días): se envía la comunicación de baja a SUNAT con un motivo.',
     ],
   },
   {

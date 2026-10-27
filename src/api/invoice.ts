@@ -1,7 +1,9 @@
 import { apiRequest } from './client';
 import type { SaleInvoice, SaleInvoiceStatus } from '../types';
 
-// Raw SUNAT invoice as embedded in sales and returned by the emit endpoints.
+// Raw SUNAT invoice as embedded in sales and returned by the emit/void endpoints.
+// The void fields ship on the sale endpoints' embedded invoice; the emit/void
+// responses may omit some of them, so mapInvoice defaults every one.
 export type RawInvoice = {
   id: number;
   tipo_doc: string;
@@ -10,6 +12,11 @@ export type RawInvoice = {
   display_number: string;
   status: SaleInvoiceStatus;
   error_message: string | null;
+  void_status?: SaleInvoiceStatus | null;
+  voided_at?: string | null;
+  void_reason?: string | null;
+  void_error_message?: string | null;
+  can_be_voided?: boolean;
 };
 
 export function mapInvoice(i: RawInvoice | null | undefined): SaleInvoice | null {
@@ -22,6 +29,11 @@ export function mapInvoice(i: RawInvoice | null | undefined): SaleInvoice | null
     displayNumber: i.display_number,
     status: i.status,
     errorMessage: i.error_message ?? null,
+    voidStatus: i.void_status ?? null,
+    voidedAt: i.voided_at ?? null,
+    voidReason: i.void_reason ?? null,
+    voidErrorMessage: i.void_error_message ?? null,
+    canBeVoided: i.can_be_voided === true,
   };
 }
 
@@ -62,3 +74,24 @@ export const emitSaleInvoice = (saleId: number, p: EmitInvoicePayload) =>
   emitInvoiceAt('/sales', saleId, p);
 export const emitAdminSaleInvoice = (saleId: number, p: EmitInvoicePayload) =>
   emitInvoiceAt('/admin/sales', saleId, p);
+
+// POST /admin/sales/{id}/invoice/void — comunicación de baja a SUNAT. Admin-only,
+// and ONLY for an accepted *factura* (tipo_doc "01"); boletas go through a daily
+// reversal summary the server hasn't implemented yet. Returns the updated invoice
+// for 200 — inspect `voidStatus` (accepted / rejected / failed). Throws ApiError on
+// 404 (no comprobante), 409 (already voided / in progress), 422 (not voidable — e.g.
+// a boleta — or bad reason), 503 (no APIsPerú token).
+export async function voidAdminSaleInvoice(
+  saleId: number,
+  reason: string
+): Promise<{ invoice: SaleInvoice; message: string }> {
+  const res = await apiRequest<{ message: string; invoice: RawInvoice }>(
+    `/admin/sales/${saleId}/invoice/void`,
+    {
+      method: 'POST',
+      body: { reason: reason.trim() },
+      timeoutMs: 30000, // SUNAT round-trip via APIsPerú can be slow.
+    }
+  );
+  return { invoice: mapInvoice(res.invoice) as SaleInvoice, message: res.message };
+}

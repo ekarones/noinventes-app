@@ -15,7 +15,7 @@ import {
   fetchAdminTrashDetail,
 } from '../api/admin/sales';
 import { downloadAndShareAdminBoleta, fetchAdminReceiptPayload } from '../api/admin/boleta';
-import { emitAdminSaleInvoice } from '../api/invoice';
+import { emitAdminSaleInvoice, voidAdminSaleInvoice } from '../api/invoice';
 import { ApiError } from '../api/client';
 import type { EmitInvoicePayload } from '../api/invoice';
 import { usePrinter } from '../context/PrinterContext';
@@ -24,6 +24,7 @@ import PrinterSheet from '../components/PrinterSheet';
 import DashedLine from '../components/DashedLine';
 import InvoiceSection from '../components/InvoiceSection';
 import EmitInvoiceSheet from '../components/EmitInvoiceSheet';
+import VoidInvoiceSheet from '../components/VoidInvoiceSheet';
 import type { AdminSaleDetail, SaleInvoice } from '../types';
 import type { AdminSalesStackParamList } from '../navigation/types';
 
@@ -45,6 +46,8 @@ export default function AdminSaleDetailScreen({ route, navigation }: Props) {
   const [emitOpen, setEmitOpen] = useState(false);
   const [emitting, setEmitting] = useState(false);
   const [localInvoice, setLocalInvoice] = useState<SaleInvoice | null>(null);
+  const [voidOpen, setVoidOpen] = useState(false);
+  const [voiding, setVoiding] = useState(false);
 
   useFocusEffect(
     useCallback(() => {
@@ -82,6 +85,15 @@ export default function AdminSaleDetailScreen({ route, navigation }: Props) {
       setEmitOpen(false);
       if (inv.status !== 'accepted') {
         Alert.alert('Comprobante no aceptado', inv.errorMessage ?? 'SUNAT no aceptó el comprobante.');
+      } else {
+        // The emit response omits `can_be_voided`; refetch so the "Anular
+        // comprobante" affordance reflects the server's verdict (facturas only).
+        fetchAdminSaleDetail(sale.id)
+          .then((d) => {
+            setDetail(d);
+            setLocalInvoice(null);
+          })
+          .catch(() => {});
       }
     } catch (e) {
       if (e instanceof ApiError) {
@@ -101,6 +113,49 @@ export default function AdminSaleDetailScreen({ route, navigation }: Props) {
       }
     } finally {
       setEmitting(false);
+    }
+  }
+
+  async function voidInvoice(reason: string) {
+    if (voiding) return;
+    setVoiding(true);
+    try {
+      const { invoice: inv, message } = await voidAdminSaleInvoice(sale.id, reason);
+      setVoidOpen(false);
+      setLocalInvoice(inv);
+      if (inv.voidStatus === 'accepted' || inv.voidedAt) {
+        Alert.alert('Comprobante anulado', message);
+        // Refetch so canBeVoided flips to false and the badge reflects the baja.
+        fetchAdminSaleDetail(sale.id)
+          .then((d) => {
+            setDetail(d);
+            setLocalInvoice(null);
+          })
+          .catch(() => {});
+      } else if (inv.voidStatus === 'rejected') {
+        Alert.alert('SUNAT rechazó la anulación', inv.voidErrorMessage ?? 'Revisa el plazo (hasta 7 días) y los datos.');
+      } else {
+        // failed → network/5xx, reintentable.
+        Alert.alert('No se pudo anular', inv.voidErrorMessage ?? 'Hubo un problema con SUNAT. Inténtalo de nuevo.');
+      }
+    } catch (e) {
+      if (e instanceof ApiError) {
+        if (e.status === 401) return;
+        if (e.status === 409) {
+          setVoidOpen(false);
+          fetchAdminSaleDetail(sale.id).then(setDetail).catch(() => {});
+          Alert.alert('Anulación en proceso', 'Este comprobante ya fue anulado o la baja está en curso.');
+        } else if (e.status === 404) {
+          Alert.alert('Sin comprobante', 'Esta venta no tiene un comprobante para anular.');
+        } else {
+          // 422 (no anulable — p. ej. boleta — o motivo inválido), 503 (sin token).
+          Alert.alert('No se pudo anular', e.message);
+        }
+      } else {
+        Alert.alert('Error', 'Ocurrió un error. Inténtalo de nuevo.');
+      }
+    } finally {
+      setVoiding(false);
     }
   }
 
@@ -148,7 +203,22 @@ export default function AdminSaleDetailScreen({ route, navigation }: Props) {
     }
   }
 
-  const busy = downloading || cancelling || printing;
+  const busy = downloading || cancelling || printing || voiding;
+
+  // Label the PDF button + hint by the comprobante's fiscal state (optional UX
+  // from the backend's 2026-10-26 receipt change — the endpoint is unchanged).
+  const hasAcceptedInvoice = invoice?.status === 'accepted';
+  const isFactura = invoice?.tipoDoc === '01';
+  const pdfLabel = hasAcceptedInvoice
+    ? isFactura
+      ? 'Descargar factura (PDF)'
+      : 'Descargar boleta (PDF)'
+    : 'Descargar ticket (PDF)';
+  const receiptHint = hasAcceptedInvoice
+    ? invoice?.voidedAt
+      ? 'El comprobante SUNAT fue anulado (comunicación de baja).'
+      : `Comprobante SUNAT válido: ${invoice?.displayNumber}.`
+    : 'La boleta es el recibo interno (no es comprobante SUNAT).';
 
   async function handlePrint() {
     if (printing) return;
@@ -335,7 +405,7 @@ export default function AdminSaleDetailScreen({ route, navigation }: Props) {
           >
             <Ionicons name="download-outline" size={18} color={colors.onChrome} />
             <Text style={styles.pdfText}>
-              {downloading ? 'Generando boleta…' : 'Descargar boleta (PDF)'}
+              {downloading ? 'Generando PDF…' : pdfLabel}
             </Text>
           </TouchableOpacity>
 
@@ -361,6 +431,21 @@ export default function AdminSaleDetailScreen({ route, navigation }: Props) {
             </TouchableOpacity>
           )}
 
+          {/* Void the SUNAT comprobante — only when the server says it's voidable
+              (accepted factura, not yet voided, within the 7-day window). */}
+          {invoice?.canBeVoided && (
+            <TouchableOpacity
+              style={styles.voidBtn}
+              onPress={() => setVoidOpen(true)}
+              disabled={busy}
+              activeOpacity={ROW_PRESS_OPACITY}
+              accessibilityRole="button"
+            >
+              <Ionicons name="remove-circle-outline" size={18} color={colors.error} />
+              <Text style={styles.voidText}>{voiding ? 'Anulando…' : 'Anular comprobante SUNAT'}</Text>
+            </TouchableOpacity>
+          )}
+
           {/* Cancel — only for active sales */}
           {!isCancelled && (
             <TouchableOpacity
@@ -377,7 +462,7 @@ export default function AdminSaleDetailScreen({ route, navigation }: Props) {
         </View>
 
         <Text style={styles.hint}>
-          {isCancelled ? 'Solo lectura. ' : ''}La boleta es el recibo interno (no es comprobante SUNAT).
+          {isCancelled ? 'Solo lectura. ' : ''}{receiptHint}
         </Text>
       </ScrollView>
 
@@ -389,6 +474,14 @@ export default function AdminSaleDetailScreen({ route, navigation }: Props) {
         onSubmit={emitInvoice}
         submitting={emitting}
         initialName={v.customerName}
+      />
+
+      <VoidInvoiceSheet
+        visible={voidOpen}
+        onClose={() => setVoidOpen(false)}
+        onSubmit={voidInvoice}
+        submitting={voiding}
+        displayNumber={invoice?.displayNumber}
       />
     </View>
   );

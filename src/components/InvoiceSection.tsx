@@ -48,6 +48,23 @@ export default function InvoiceSection({ invoice, canEmit, onEmit, emitting }: P
     );
   }
 
+  // A voided comprobante (comunicación de baja aceptada). `status` stays `accepted`,
+  // so this must be checked first — the source of truth is `voidedAt`.
+  if (invoice.voidedAt) {
+    return (
+      <View style={[styles.card, styles.cardColumn, { backgroundColor: colors.errorSoft }]}>
+        <View style={styles.rowTop}>
+          <Ionicons name="close-circle" size={20} color={colors.error} />
+          <View style={styles.texts}>
+            <Text style={[styles.title, { color: colors.error }]}>Comprobante anulado</Text>
+            <Text style={styles.number}>{invoice.displayNumber}</Text>
+          </View>
+        </View>
+        {!!invoice.voidReason && <Text style={styles.errorMsg}>Motivo: {invoice.voidReason}</Text>}
+      </View>
+    );
+  }
+
   if (invoice.status === 'accepted') {
     return (
       <View style={[styles.card, { backgroundColor: colors.successSoft }]}>

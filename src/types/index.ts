@@ -116,6 +116,15 @@ export type SaleInvoice = {
   displayNumber: string;
   status: SaleInvoiceStatus;
   errorMessage: string | null; // present when status is rejected/failed
+  // Voiding (comunicación de baja — facturas only). `voidStatus` follows the same
+  // lifecycle as `status`; the source of truth for "still valid" is voidedAt == null.
+  voidStatus: SaleInvoiceStatus | null; // null = never voided
+  voidedAt: string | null; // ISO8601 when SUNAT accepted the void
+  voidReason: string | null;
+  voidErrorMessage: string | null; // present when voidStatus is rejected/failed
+  // The server's verdict on whether the "Anular comprobante" button can be shown
+  // right now (accepted factura, not yet voided, within SUNAT's 7-day window).
+  canBeVoided: boolean;
 };
 
 // A sale row from GET /sales (list) and the result of POST /sales. The list
