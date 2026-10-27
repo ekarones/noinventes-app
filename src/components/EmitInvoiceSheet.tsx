@@ -1,10 +1,12 @@
-import { useEffect, useState } from 'react';
-import { StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import type { Palette } from '../theme/colors';
 import { useTheme, useThemedStyles } from '../theme/theme';
 import { FONT_FAMILY, ROW_PRESS_OPACITY } from '../theme/tokens';
 import BottomSheet from './BottomSheet';
 import type { EmitInvoicePayload, InvoiceDocType } from '../api/invoice';
+import { lookupSunatDoc } from '../api/sunat';
+import { ApiError } from '../api/client';
 
 type Props = {
   visible: boolean;
@@ -43,6 +45,13 @@ export default function EmitInvoiceSheet({ visible, onClose, onSubmit, submittin
   const [name, setName] = useState('');
   const [address, setAddress] = useState('');
   const [error, setError] = useState<string | null>(null);
+  // RENIEC/SUNAT autofill feedback.
+  const [looking, setLooking] = useState(false);
+  const [lookupMsg, setLookupMsg] = useState<string | null>(null);
+  // Don't clobber a value the user typed/edited by hand — only autofill fills set
+  // these back to false (they're untouched by the programmatic setName/setAddress).
+  const nameEdited = useRef(false);
+  const addressEdited = useRef(false);
 
   // Reset the form each time the sheet opens.
   useEffect(() => {
@@ -52,10 +61,53 @@ export default function EmitInvoiceSheet({ visible, onClose, onSubmit, submittin
       setName(initialName?.trim() && initialName.trim() !== 'Cliente final' ? initialName.trim() : '');
       setAddress('');
       setError(null);
+      setLooking(false);
+      setLookupMsg(null);
+      // The name prefilled from the sale is just a suggestion — a found DNI/RUC
+      // should still overwrite it with the official RENIEC/SUNAT data. Only a
+      // manual edit (onChangeText below) marks the field as the user's to keep.
+      nameEdited.current = false;
+      addressEdited.current = false;
     }
   }, [visible, initialName]);
 
   const isRuc = docType === '6';
+
+  // Autofill from RENIEC (DNI, 8 digits) / SUNAT (RUC, 11 digits). Debounced, and
+  // cancels an in-flight request when the user keeps typing. CE/pasaporte have no
+  // lookup source. A 404 is not a blocker — the user can type the name by hand.
+  useEffect(() => {
+    const kind = docType === '1' ? 'dni' : docType === '6' ? 'ruc' : null;
+    const needLen = docType === '1' ? 8 : docType === '6' ? 11 : 0;
+    const n = docNumber.trim();
+    setLookupMsg(null);
+    if (!kind || n.length !== needLen) {
+      setLooking(false);
+      return;
+    }
+    const ctrl = new AbortController();
+    const timer = setTimeout(async () => {
+      setLooking(true);
+      try {
+        const res = await lookupSunatDoc(kind, n, ctrl.signal);
+        if (!nameEdited.current && res.customerName) setName(res.customerName);
+        if (!addressEdited.current && res.customerAddress) setAddress(res.customerAddress);
+        setLookupMsg(null);
+      } catch (e: any) {
+        if (e?.name === 'AbortError') return; // superseded by a newer keystroke
+        if (e instanceof ApiError && e.status === 404) {
+          setLookupMsg(kind === 'dni' ? 'DNI no encontrado en RENIEC.' : 'RUC no encontrado en SUNAT.');
+        }
+        // 429 / 503 / network: stay silent — the user can still type by hand.
+      } finally {
+        setLooking(false);
+      }
+    }, 400);
+    return () => {
+      clearTimeout(timer);
+      ctrl.abort();
+    };
+  }, [docType, docNumber]);
 
   function submit() {
     if (submitting) return;
@@ -101,8 +153,18 @@ export default function EmitInvoiceSheet({ visible, onClose, onSubmit, submittin
                 key={d.value}
                 style={[styles.chip, active && styles.chipActive]}
                 onPress={() => {
+                  if (d.value === docType) return;
+                  // Switching doc type clears the form — the number, name and
+                  // address no longer belong to the new document kind.
                   setDocType(d.value);
+                  setDocNumber('');
+                  setName('');
+                  setAddress('');
                   setError(null);
+                  setLookupMsg(null);
+                  setLooking(false);
+                  nameEdited.current = false;
+                  addressEdited.current = false;
                 }}
                 activeOpacity={ROW_PRESS_OPACITY}
                 accessibilityRole="button"
@@ -130,12 +192,23 @@ export default function EmitInvoiceSheet({ visible, onClose, onSubmit, submittin
           keyboardType={isRuc || docType === '1' ? 'number-pad' : 'default'}
           maxLength={isRuc ? 11 : 15}
         />
+        {looking ? (
+          <View style={styles.lookupRow}>
+            <ActivityIndicator size="small" color={colors.textSecondary} />
+            <Text style={styles.lookupText}>Buscando datos…</Text>
+          </View>
+        ) : lookupMsg ? (
+          <Text style={styles.lookupText}>{lookupMsg}</Text>
+        ) : null}
 
         <Text style={styles.label}>{isRuc ? 'Razón social' : 'Nombre completo'}</Text>
         <TextInput
           style={styles.input}
           value={name}
-          onChangeText={setName}
+          onChangeText={(t) => {
+            nameEdited.current = true;
+            setName(t);
+          }}
           placeholder={isRuc ? 'Empresa SAC' : 'Juan Pérez'}
           placeholderTextColor={colors.textSecondary}
           maxLength={255}
@@ -145,7 +218,10 @@ export default function EmitInvoiceSheet({ visible, onClose, onSubmit, submittin
         <TextInput
           style={styles.input}
           value={address}
-          onChangeText={setAddress}
+          onChangeText={(t) => {
+            addressEdited.current = true;
+            setAddress(t);
+          }}
           placeholder="Av. Principal 123"
           placeholderTextColor={colors.textSecondary}
           maxLength={255}
@@ -182,6 +258,8 @@ const makeStyles = (colors: Palette) =>
     chipText: { fontSize: 13.5, fontFamily: FONT_FAMILY.black, color: colors.textSecondary },
     chipTextActive: { color: '#fff' },
     hint: { fontSize: 11.5, fontFamily: FONT_FAMILY.bold, color: colors.textSecondary },
+    lookupRow: { flexDirection: 'row', alignItems: 'center', gap: 7, marginTop: 2 },
+    lookupText: { fontSize: 11.5, fontFamily: FONT_FAMILY.bold, color: colors.textSecondary, marginTop: 2 },
     input: {
       height: 50,
       paddingHorizontal: 14,

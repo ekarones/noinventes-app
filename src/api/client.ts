@@ -68,6 +68,10 @@ type RequestOptions = {
   token?: string | null;
   // Abort the request after this many ms (used by non-idempotent POSTs).
   timeoutMs?: number;
+  // Caller-owned cancellation (e.g. a type-ahead that supersedes its in-flight
+  // request). An abort via this signal rethrows the original AbortError so the
+  // caller can ignore it, rather than being reported as a network failure.
+  signal?: AbortSignal;
 };
 
 // Status used when a request is aborted by our own timeout.
@@ -139,12 +143,15 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
           : isMultipart
             ? (effectiveBody as FormData)
             : JSON.stringify(effectiveBody),
-      signal: controller?.signal,
+      signal: controller?.signal ?? options.signal,
     });
   } catch (err) {
     if (controller?.signal.aborted) {
       throw new ApiError('La operación tardó demasiado y no se confirmó.', TIMEOUT_STATUS);
     }
+    // Caller cancelled (type-ahead superseded): rethrow the AbortError untouched
+    // so the caller can detect `err.name === 'AbortError'` and ignore it.
+    if (options.signal?.aborted) throw err;
     // Network/connectivity failure (no response from server). The underlying
     // reason is the only clue when an upload fails, so surface it in dev instead
     // of swallowing it — users still get the friendly message in production.
