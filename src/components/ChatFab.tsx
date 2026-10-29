@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState, type ComponentRef } from 'react';
 import {
   Keyboard,
   Modal,
@@ -61,7 +61,9 @@ export default function ChatFab() {
   const [sending, setSending] = useState(false);
   // Keyboard height, to lift the sheet above it (the modal is edge-to-edge).
   const [kbHeight, setKbHeight] = useState(0);
-  const scrollRef = useRef<ScrollView>(null);
+  // RN 0.88 types `ScrollView` as the component, not its instance — ref the
+  // instance type so `.scrollToEnd` resolves.
+  const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const idRef = useRef(0);
 
   useEffect(() => {

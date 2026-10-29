@@ -78,7 +78,7 @@ export default function AdminLowStockScreen({ route, navigation }: Props) {
             <Text style={styles.footer}>
               Mostrando las 50 más críticas. Revisa el catálogo para ver el resto.
             </Text>
-          ) : null
+          ) : undefined
         }
         ListEmptyComponent={
           <EmptyState
