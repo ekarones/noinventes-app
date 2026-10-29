@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
@@ -59,6 +59,15 @@ export default function OrderDetailScreen({ route, navigation }: Props) {
       };
     }, [sale.id])
   );
+
+  // Reset per-sale state when a REUSED screen instance is pointed at a different
+  // sale: Checkout navigates to an OrderDetail already in the stack, which only
+  // updates params (no remount). Without this, the previous sale's emitted
+  // invoice leaks and the new sale looks as if its boleta were already emitted.
+  useEffect(() => {
+    setDetail(null);
+    setLocalInvoice(null);
+  }, [sale.id]);
 
   // Prefer the freshly-fetched detail; fall back to the row passed via params.
   const v = detail ?? sale;
