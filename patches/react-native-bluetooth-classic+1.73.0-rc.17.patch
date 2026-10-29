@@ -1,0 +1,17 @@
+diff --git a/node_modules/react-native-bluetooth-classic/android/build.gradle b/node_modules/react-native-bluetooth-classic/android/build.gradle
+index 0daf907..df46a17 100644
+--- a/node_modules/react-native-bluetooth-classic/android/build.gradle
++++ b/node_modules/react-native-bluetooth-classic/android/build.gradle
+@@ -26,6 +26,12 @@ android {
+     compileSdkVersion getExtOrDefault('compileSdkVersion', 34)
+     buildToolsVersion getExtOrDefault('buildToolsVersion', "34.0.0")
+ 
++    // AGP 9 (Expo SDK 58) no longer generates BuildConfig for libraries by
++    // default; this module's Java references its own BuildConfig, so re-enable it.
++    buildFeatures {
++        buildConfig true
++    }
++
+     defaultConfig {
+         minSdkVersion getExtOrDefault('minSdkVersion', 16)
+         targetSdkVersion getExtOrDefault('targetSdkVersion', 34)

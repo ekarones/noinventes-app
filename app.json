@@ -57,8 +57,7 @@
           "savePhotosPermission": "Permite guardar en tu galería el código QR de un producto.",
           "isAccessMediaLocationEnabled": false
         }
-      ],
-      "./plugins/withAndroidBuildConfig.js"
+      ]
     ],
     "owner": "mizonaonline",
     "extra": {
