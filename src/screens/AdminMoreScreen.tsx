@@ -21,11 +21,19 @@ type Route =
   | 'AdminBranches'
   | 'AdminUsers'
   | 'AdminCompany'
+  | 'AdminSummaries'
   | 'AdminSuppliers'
   | 'AdminPurchaseOrders'
   | 'AdminPayments'
   | 'Guide';
-type Row = { icon: keyof typeof Ionicons.glyphMap; name: string; desc: string; route: Route };
+type Row = {
+  icon: keyof typeof Ionicons.glyphMap;
+  name: string;
+  desc: string;
+  route: Route;
+  // Hide this row unless the tenant's plan has this feature.
+  feature?: 'facturacion';
+};
 type Group = { title: string; tint: 'amber' | 'navy'; rows: Row[] };
 
 // Hub for the master-catalog / management sections. Rows get added here as new
@@ -61,6 +69,7 @@ const GROUPS: Group[] = [
     tint: 'navy',
     rows: [
       { icon: 'business-outline', name: 'Datos de la empresa', desc: 'Emisor de las boletas y facturas', route: 'AdminCompany' },
+      { icon: 'documents-outline', name: 'Resúmenes SUNAT', desc: 'Declaración diaria de boletas', route: 'AdminSummaries', feature: 'facturacion' },
     ],
   },
   {
@@ -84,7 +93,11 @@ export default function AdminMoreScreen({ navigation }: Props) {
   const { tenant } = useAuth();
   // "Cobros" (Culqi) is plan-gated — hide the whole group unless the plan has it.
   const hasCulqi = tenant?.features?.culqi === true;
-  const groups = GROUPS.filter((g) => g.title !== 'Cobros' || hasCulqi);
+  const hasFacturacion = tenant?.features?.facturacion === true;
+  const groups = GROUPS.filter((g) => g.title !== 'Cobros' || hasCulqi)
+    // Drop feature-gated rows the plan doesn't include (e.g. Resúmenes SUNAT).
+    .map((g) => ({ ...g, rows: g.rows.filter((r) => r.feature !== 'facturacion' || hasFacturacion) }))
+    .filter((g) => g.rows.length > 0);
 
   return (
     <View style={styles.container}>

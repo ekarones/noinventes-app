@@ -123,8 +123,41 @@ export type SaleInvoice = {
   voidReason: string | null;
   voidErrorMessage: string | null; // present when voidStatus is rejected/failed
   // The server's verdict on whether the "Anular comprobante" button can be shown
-  // right now (accepted factura, not yet voided, within SUNAT's 7-day window).
+  // right now (accepted factura/boleta, not yet voided/summarized).
   canBeVoided: boolean;
+  // Boleta daily-summary (resumen diario) tracking. Both null for facturas.
+  summarizedAt: string | null; // boleta already declared to SUNAT in a summary
+  summaryVoidedAt: string | null; // boleta void already reported in a summary
+  // A boleta void is async: voidedAt is set locally at once, but SUNAT only
+  // confirms when the next daily summary is accepted. While true, show
+  // "Anulada (pendiente SUNAT)" instead of a confirmed "Anulada".
+  voidPendingSunat: boolean;
+};
+
+// ---- SUNAT daily summaries (resumen diario — boleta declaration & voiding) ----
+
+export type SunatSummaryStatus = 'pending' | 'accepted' | 'rejected' | 'failed';
+
+export type SunatSummary = {
+  id: number;
+  fecha: string; // YYYY-MM-DD (the day the boletas belong to)
+  correlativo: number;
+  displayNumber: string; // "RC-20261028-001"
+  status: SunatSummaryStatus;
+  environment: string; // "produccion" | "beta"
+  invoiceCount: number;
+  totalAmount: number;
+  errorMessage: string | null;
+  sentAt: string | null;
+  acceptedAt: string | null;
+  isPollable: boolean; // pending + has a SUNAT ticket to poll
+};
+
+// A day with boletas not yet declared to SUNAT (the pending widget).
+export type SunatPendingDate = {
+  fecha: string; // YYYY-MM-DD
+  count: number;
+  total: number;
 };
 
 // A sale row from GET /sales (list) and the result of POST /sales. The list

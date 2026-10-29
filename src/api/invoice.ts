@@ -17,6 +17,9 @@ export type RawInvoice = {
   void_reason?: string | null;
   void_error_message?: string | null;
   can_be_voided?: boolean;
+  summarized_at?: string | null;
+  summary_voided_at?: string | null;
+  void_pending_sunat?: boolean;
 };
 
 export function mapInvoice(i: RawInvoice | null | undefined): SaleInvoice | null {
@@ -34,6 +37,9 @@ export function mapInvoice(i: RawInvoice | null | undefined): SaleInvoice | null
     voidReason: i.void_reason ?? null,
     voidErrorMessage: i.void_error_message ?? null,
     canBeVoided: i.can_be_voided === true,
+    summarizedAt: i.summarized_at ?? null,
+    summaryVoidedAt: i.summary_voided_at ?? null,
+    voidPendingSunat: i.void_pending_sunat === true,
   };
 }
 
@@ -75,12 +81,13 @@ export const emitSaleInvoice = (saleId: number, p: EmitInvoicePayload) =>
 export const emitAdminSaleInvoice = (saleId: number, p: EmitInvoicePayload) =>
   emitInvoiceAt('/admin/sales', saleId, p);
 
-// POST /admin/sales/{id}/invoice/void — comunicación de baja a SUNAT. Admin-only,
-// and ONLY for an accepted *factura* (tipo_doc "01"); boletas go through a daily
-// reversal summary the server hasn't implemented yet. Returns the updated invoice
-// for 200 — inspect `voidStatus` (accepted / rejected / failed). Throws ApiError on
-// 404 (no comprobante), 409 (already voided / in progress), 422 (not voidable — e.g.
-// a boleta — or bad reason), 503 (no APIsPerú token).
+// POST /admin/sales/{id}/invoice/void — comunicación de baja a SUNAT. Admin-only.
+// Facturas (tipo_doc "01") confirm synchronously (voidStatus accepted/rejected/
+// failed). Boletas ("03") are registered now (voidStatus pending + voidedAt set +
+// voidPendingSunat) and reported in the next daily summary. Gate the button on
+// `invoice.canBeVoided` (the server already encodes the per-type rules). Throws
+// ApiError on 404 (no comprobante), 409 (already voided/summarized/in progress),
+// 422 (not voidable or bad reason), 503 (no APIsPerú token).
 export async function voidAdminSaleInvoice(
   saleId: number,
   reason: string

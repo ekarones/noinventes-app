@@ -169,6 +169,8 @@ export type AdminMoreStackParamList = {
   // `replace`d in from the form once the intent is created; also opened from the
   // history to view / keep polling an existing intent.
   AdminPaymentIntent: { intent: AdminPaymentIntent };
+  // SUNAT daily summaries (resumen diario — boleta declaration & voiding).
+  AdminSummaries: undefined;
   // In-app user guide (also reachable from Perfil).
   Guide: undefined;
 };

@@ -123,8 +123,15 @@ export default function AdminSaleDetailScreen({ route, navigation }: Props) {
       const { invoice: inv, message } = await voidAdminSaleInvoice(sale.id, reason);
       setVoidOpen(false);
       setLocalInvoice(inv);
-      if (inv.voidStatus === 'accepted' || inv.voidedAt) {
-        Alert.alert('Comprobante anulado', message);
+      if (inv.voidedAt) {
+        // Facturas confirm synchronously; boletas are registered now and sent to
+        // SUNAT in the next daily summary (voidPendingSunat).
+        Alert.alert(
+          inv.voidPendingSunat ? 'Anulación registrada' : 'Comprobante anulado',
+          inv.voidPendingSunat
+            ? 'La baja se enviará a SUNAT en el próximo resumen diario.'
+            : message
+        );
         // Refetch so canBeVoided flips to false and the badge reflects the baja.
         fetchAdminSaleDetail(sale.id)
           .then((d) => {
