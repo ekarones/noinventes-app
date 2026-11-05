@@ -31,6 +31,8 @@ const ROLES: { value: AdminUserRole; label: string }[] = [
 
 const EMAIL_RE = /.+@.+\..+/;
 
+type FieldKey = 'name' | 'email' | 'password' | 'branchId';
+
 export default function AdminUserFormScreen({ route, navigation }: Props) {
   const { showToast } = useToast();
   const styles = useThemedStyles(makeStyles);
@@ -45,6 +47,12 @@ export default function AdminUserFormScreen({ route, navigation }: Props) {
 
   const [branches, setBranches] = useState<AdminBranch[]>([]);
   const [saving, setSaving] = useState(false);
+  // Per-field errors shown inline (client checks + the server's Spanish 422s).
+  const [fieldErrors, setFieldErrors] = useState<Partial<Record<FieldKey, string>>>({});
+
+  function clearError(field: FieldKey) {
+    setFieldErrors((prev) => (prev[field] ? { ...prev, [field]: undefined } : prev));
+  }
 
   // Branches feed the seller branch picker.
   useEffect(() => {
@@ -57,17 +65,21 @@ export default function AdminUserFormScreen({ route, navigation }: Props) {
 
   const emailValid = EMAIL_RE.test(email.trim());
 
-  // Sellers must have a branch (the API rejects them with 422 otherwise).
-  // Password is required on create, optional on edit (blank = keep current).
-  const canSubmit =
-    name.trim().length > 0 &&
-    emailValid &&
-    (editing ? true : password.length > 0) &&
-    (role === 'admin' || branchId != null) &&
-    !saving;
+  // Light client-side checks in Spanish — just the essentials, NOT password
+  // complexity (that's the backend's call). Returns true if OK to submit.
+  function validate(): boolean {
+    const errs: Partial<Record<FieldKey, string>> = {};
+    if (!name.trim()) errs.name = 'Ingresa el nombre.';
+    if (!emailValid) errs.email = 'Ingresa un correo electrónico válido.';
+    if (!editing && !password) errs.password = 'Ingresa una contraseña.';
+    if (role === 'seller' && branchId == null) errs.branchId = 'Elige una sucursal.';
+    setFieldErrors(errs);
+    return Object.keys(errs).length === 0;
+  }
 
   async function save() {
-    if (!canSubmit) return;
+    if (saving) return;
+    if (!validate()) return;
     setSaving(true);
     try {
       const payload = {
@@ -86,7 +98,28 @@ export default function AdminUserFormScreen({ route, navigation }: Props) {
       }
       navigation.goBack();
     } catch (e: any) {
-      // Server enforces password strength, unique email, etc.
+      // Show the server's 422 field errors inline. They already come in Spanish
+      // (backend APP_LOCALE=es since 2026-11-01), so no client-side translation.
+      // The server key `branch_id` maps to our `branchId`.
+      const serverErrors = e?.errors as Record<string, string[]> | undefined;
+      if (serverErrors && typeof serverErrors === 'object') {
+        const mapped: Partial<Record<FieldKey, string>> = {};
+        const keyMap: Record<string, FieldKey> = {
+          name: 'name',
+          email: 'email',
+          password: 'password',
+          branch_id: 'branchId',
+        };
+        for (const [serverKey, msgs] of Object.entries(serverErrors)) {
+          const field = keyMap[serverKey];
+          if (field && Array.isArray(msgs) && msgs.length) mapped[field] = msgs[0];
+        }
+        if (Object.keys(mapped).length > 0) {
+          setFieldErrors(mapped);
+          return;
+        }
+      }
+      // No field-level errors — show the server message (or a Spanish fallback).
       Alert.alert('No se pudo guardar', e?.message ?? 'Inténtalo de nuevo.');
     } finally {
       setSaving(false);
@@ -113,25 +146,33 @@ export default function AdminUserFormScreen({ route, navigation }: Props) {
           <View>
             <Text style={styles.label}>Nombre</Text>
             <TextInput
-              style={styles.input}
+              style={[styles.input, !!fieldErrors.name && styles.inputError]}
               value={name}
-              onChangeText={setName}
+              onChangeText={(t) => {
+                setName(t);
+                clearError('name');
+              }}
               placeholder="Ej. María Pérez"
               placeholderTextColor="rgba(22, 33, 58, 0.35)"
             />
+            {!!fieldErrors.name && <Text style={styles.errorText}>{fieldErrors.name}</Text>}
           </View>
           <View>
             <Text style={styles.label}>Correo electrónico</Text>
             <TextInput
-              style={[styles.input, email.length > 0 && !emailValid && styles.inputError]}
+              style={[styles.input, ((email.length > 0 && !emailValid) || !!fieldErrors.email) && styles.inputError]}
               value={email}
-              onChangeText={setEmail}
+              onChangeText={(t) => {
+                setEmail(t);
+                clearError('email');
+              }}
               placeholder="maria@tienda.pe"
               placeholderTextColor="rgba(22, 33, 58, 0.35)"
               keyboardType="email-address"
               autoCapitalize="none"
               autoCorrect={false}
             />
+            {!!fieldErrors.email && <Text style={styles.errorText}>{fieldErrors.email}</Text>}
           </View>
           <View>
             <View style={styles.labelRow}>
@@ -142,12 +183,15 @@ export default function AdminUserFormScreen({ route, navigation }: Props) {
                 </View>
               )}
             </View>
-            <View style={styles.pwField}>
+            <View style={[styles.pwField, !!fieldErrors.password && styles.inputError]}>
               <TextInput
                 style={styles.pwInput}
                 value={password}
-                onChangeText={setPassword}
-                placeholder={editing ? 'Sin cambios' : 'Contraseña segura'}
+                onChangeText={(t) => {
+                  setPassword(t);
+                  clearError('password');
+                }}
+                placeholder={editing ? 'Sin cambios' : 'Contraseña'}
                 placeholderTextColor="rgba(22, 33, 58, 0.35)"
                 secureTextEntry={!showPassword}
                 autoCapitalize="none"
@@ -163,11 +207,15 @@ export default function AdminUserFormScreen({ route, navigation }: Props) {
                 <Text style={styles.pwToggleText}>{showPassword ? 'OCULTAR' : 'VER'}</Text>
               </TouchableOpacity>
             </View>
-            <Text style={styles.hint}>
-              {editing
-                ? 'Déjala vacía para no cambiarla. El servidor valida su fuerza.'
-                : 'El servidor valida su fuerza.'}
-            </Text>
+            {fieldErrors.password ? (
+              <Text style={styles.errorText}>{fieldErrors.password}</Text>
+            ) : (
+              <Text style={styles.hint}>
+                {editing
+                  ? 'Déjala vacía para no cambiarla. Mínimo 8 caracteres.'
+                  : 'Mínimo 8 caracteres.'}
+              </Text>
+            )}
           </View>
         </View>
 
@@ -211,7 +259,10 @@ export default function AdminUserFormScreen({ route, navigation }: Props) {
                       <TouchableOpacity
                         key={b.id}
                         style={[styles.chip, on && styles.chipOn]}
-                        onPress={() => setBranchId(b.id)}
+                        onPress={() => {
+                          setBranchId(b.id);
+                          clearError('branchId');
+                        }}
                         activeOpacity={ROW_PRESS_OPACITY}
                       >
                         <Text style={[styles.chipText, on && styles.chipTextOn]}>{b.name}</Text>
@@ -220,6 +271,7 @@ export default function AdminUserFormScreen({ route, navigation }: Props) {
                   })}
                 </View>
               )}
+              {!!fieldErrors.branchId && <Text style={styles.errorText}>{fieldErrors.branchId}</Text>}
             </View>
           ) : (
             <View style={styles.noteBlock}>
@@ -234,13 +286,13 @@ export default function AdminUserFormScreen({ route, navigation }: Props) {
 
       <View style={styles.footer}>
         <TouchableOpacity
-          style={[styles.cta, !canSubmit && styles.ctaOff]}
+          style={[styles.cta, saving && styles.ctaOff]}
           onPress={save}
-          disabled={!canSubmit}
+          disabled={saving}
           activeOpacity={ROW_PRESS_OPACITY}
           accessibilityRole="button"
         >
-          <Text style={[styles.ctaText, !canSubmit && styles.ctaTextOff]}>
+          <Text style={[styles.ctaText, saving && styles.ctaTextOff]}>
             {saving ? 'Guardando…' : editing ? 'Guardar cambios' : 'Crear usuario'}
           </Text>
         </TouchableOpacity>
@@ -302,6 +354,7 @@ const makeStyles = (colors: Palette) =>
     pwToggle: { height: 38, paddingHorizontal: 11, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
     pwToggleText: { fontSize: 12, fontFamily: FONT_FAMILY.black, letterSpacing: 0.4, color: 'rgba(22, 33, 58, 0.6)' },
     hint: { fontSize: 11.5, fontFamily: FONT_FAMILY.bold, color: 'rgba(22, 33, 58, 0.5)', marginTop: 7, lineHeight: 16 },
+    errorText: { fontSize: 12, fontFamily: FONT_FAMILY.bold, color: colors.error, marginTop: 7, lineHeight: 16 },
 
     segment: { flexDirection: 'row', gap: 8, backgroundColor: colors.fill, borderRadius: 15, padding: 4 },
     segBtn: { flex: 1, height: 42, borderRadius: 12, alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderColor: 'transparent' },
