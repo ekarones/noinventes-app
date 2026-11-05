@@ -1,10 +1,14 @@
-import { FlatList, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { useCallback, useEffect } from 'react';
+import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { Palette } from '../theme/colors';
 import { useThemedStyles } from '../theme/theme';
 import { FONT_FAMILY, ROW_PRESS_OPACITY } from '../theme/tokens';
+import { fetchAdminLowStock } from '../api/admin/dashboard';
+import { usePagedList } from '../hooks/usePagedList';
 import EmptyState from '../components/EmptyState';
+import PagedList from '../components/PagedList';
 import PushedHeader from '../components/PushedHeader';
 import StockBadge from '../components/StockBadge';
 import ProductImage from '../components/ProductImage';
@@ -14,15 +18,27 @@ import type { AdminHomeStackParamList } from '../navigation/types';
 type Props = NativeStackScreenProps<AdminHomeStackParamList, 'AdminLowStock'>;
 
 export default function AdminLowStockScreen({ route, navigation }: Props) {
-  const { items, threshold, hasMore } = route.params;
+  const { threshold, branchId } = route.params;
   const styles = useThemedStyles(makeStyles);
+
+  // Paginate the whole set of critical (product, branch) pairs — the dashboard
+  // only inlines the first 50, so loading from the endpoint reaches them all.
+  const fetchPage = useCallback(
+    (page: number) => fetchAdminLowStock(branchId, page),
+    [branchId]
+  );
+  const list = usePagedList<LowStockItem>(fetchPage, 'No se pudo cargar el stock bajo.');
+
+  useEffect(() => {
+    list.loadPage(1);
+  }, [list.loadPage]);
 
   // Jump to the product detail to fix its stock. The detail refetches everything
   // from the id, so it only needs the seed.
   function openProduct(item: LowStockItem) {
     // Pushed on Inicio's own stack — this screen lives there, and so does the
     // product detail. Sending it to the Catálogo tab instead would mean going
-    // back from the product lands on that tab's list, not on this alert.
+    // back from the product lands on that tab's list, not on this screen.
     navigation.navigate('AdminProductDetail', {
       product: { id: item.productId, name: item.productName },
     });
@@ -67,20 +83,12 @@ export default function AdminLowStockScreen({ route, navigation }: Props) {
         onBack={() => navigation.goBack()}
       />
 
-      <FlatList
-        data={items}
-        keyExtractor={(i) => `${i.productId}-${i.branchId}`}
+      <PagedList
+        list={list}
         renderItem={renderItem}
-        contentContainerStyle={styles.list}
-        showsVerticalScrollIndicator={false}
-        ListFooterComponent={
-          hasMore ? (
-            <Text style={styles.footer}>
-              Mostrando las 50 más críticas. Revisa el catálogo para ver el resto.
-            </Text>
-          ) : undefined
-        }
-        ListEmptyComponent={
+        keyExtractor={(i) => `${i.productId}-${i.branchId}`}
+        contentContainerStyle={styles.listContent}
+        empty={
           <EmptyState
             icon="checkmark-circle-outline"
             title="Sin stock crítico"
@@ -95,8 +103,7 @@ export default function AdminLowStockScreen({ route, navigation }: Props) {
 const makeStyles = (colors: Palette) =>
   StyleSheet.create({
     container: { flex: 1, backgroundColor: colors.background },
-    list: { padding: 18, gap: 10, flexGrow: 1 },
-    footer: { fontSize: 11.5, fontFamily: FONT_FAMILY.bold, color: 'rgba(22, 33, 58, 0.45)', textAlign: 'center', marginTop: 16, paddingHorizontal: 18, lineHeight: 16 },
+    listContent: { padding: 18, gap: 10 },
     card: {
       flexDirection: 'row',
       alignItems: 'center',

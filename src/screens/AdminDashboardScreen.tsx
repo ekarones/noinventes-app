@@ -199,9 +199,8 @@ export default function AdminDashboardScreen() {
                 activeOpacity={ROW_PRESS_OPACITY}
                 onPress={() =>
                   navigation.navigate('AdminLowStock', {
-                    items: data.lowStock.products,
                     threshold: data.lowStock.threshold,
-                    hasMore: data.lowStock.hasMore,
+                    branchId,
                   })
                 }
               >

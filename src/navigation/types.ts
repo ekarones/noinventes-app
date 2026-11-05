@@ -12,7 +12,6 @@ import type {
   AdminSupplier,
   AdminUser,
   AdminVariation,
-  LowStockItem,
   Product,
   PurchaseOrderStatus,
   SaleSummary,
@@ -123,7 +122,9 @@ export type AdminHomeStackParamList = AdminProductRoutes &
     // In-app user guide (role-aware content). Same route name as the seller's so
     // the shared profile scaffold can navigate to it in either navigator.
     Guide: undefined;
-    AdminLowStock: { items: LowStockItem[]; threshold: number; hasMore: boolean };
+    // The screen paginates `/admin/dashboard/low-stock` itself; `threshold` is for
+    // the subtitle and `branchId` scopes it to the dashboard's current branch.
+    AdminLowStock: { threshold: number; branchId: number | null };
     // The full cross-seller ranking, keeping the dashboard's period + branch scope.
     AdminTopProducts: { period: StatsPeriod; branchId?: number | null };
     // The full supplier ranking (purchasing), same period + branch scope.
