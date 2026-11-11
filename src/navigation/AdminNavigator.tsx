@@ -33,7 +33,6 @@ import AdminPurchaseOrderFormScreen from '../screens/AdminPurchaseOrderFormScree
 import AdminPaymentsScreen from '../screens/AdminPaymentsScreen';
 import AdminPaymentFormScreen from '../screens/AdminPaymentFormScreen';
 import AdminPaymentIntentScreen from '../screens/AdminPaymentIntentScreen';
-import AdminSummariesScreen from '../screens/AdminSummariesScreen';
 import { useTheme } from '../theme/theme';
 import { FONT_FAMILY } from '../theme/tokens';
 import type {
@@ -117,7 +116,6 @@ function MoreStack() {
       <MoreStackNav.Screen name="AdminPayments" component={AdminPaymentsScreen} />
       <MoreStackNav.Screen name="AdminPaymentForm" component={AdminPaymentFormScreen} />
       <MoreStackNav.Screen name="AdminPaymentIntent" component={AdminPaymentIntentScreen} />
-      <MoreStackNav.Screen name="AdminSummaries" component={AdminSummariesScreen} />
       <MoreStackNav.Screen name="Guide" component={UserGuideScreen} />
     </MoreStackNav.Navigator>
   );

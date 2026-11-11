@@ -126,7 +126,7 @@ const ADMIN_SECTIONS: Section[] = [
       'Ve todas las ventas del comercio, de cualquier vendedor y sucursal.',
       'Filtrá por fecha, método, sucursal o vendedor.',
       'Abrí una venta para su boleta, imprimirla, anularla, o emitir el comprobante SUNAT (plan Business).',
-      'Podés anular un comprobante emitido con un motivo: las facturas se dan de baja al instante; las boletas quedan "pendiente SUNAT" y se declaran en el resumen diario.',
+      'Podés anular una factura emitida con un motivo: se da de baja ante SUNAT al instante (hasta 7 días desde la emisión). Las boletas no se anulan desde la app.',
     ],
   },
   {
@@ -147,7 +147,6 @@ const ADMIN_SECTIONS: Section[] = [
       'Organizá el catálogo: categorías, etiquetas y atributos.',
       'Administrá sucursales y usuarios (vendedores y admins).',
       'Cargá los datos de la empresa (emisor de las boletas).',
-      'En "Resúmenes SUNAT" ves la declaración diaria de boletas y podés forzar un envío o consultar su estado (plan Business).',
       'Imprimí etiquetas (stickers con QR) de tus productos.',
     ],
   },

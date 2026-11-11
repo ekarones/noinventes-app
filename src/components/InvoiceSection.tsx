@@ -48,35 +48,19 @@ export default function InvoiceSection({ invoice, canEmit, onEmit, emitting }: P
     );
   }
 
-  // A voided comprobante. `status` stays `accepted`, so this must be checked
-  // first — the source of truth is `voidedAt`. A boleta void is async: while
-  // `voidPendingSunat` it's registered locally but not yet confirmed by SUNAT
-  // (goes out in the next daily summary), shown amber instead of red.
+  // A voided comprobante (comunicación de baja aceptada por SUNAT — facturas
+  // only). `status` stays `accepted`, so this must be checked first; the source
+  // of truth is `voidedAt`.
   if (invoice.voidedAt) {
-    const pending = invoice.voidPendingSunat;
-    const fg = pending ? colors.warning : colors.error;
     return (
-      <View
-        style={[
-          styles.card,
-          styles.cardColumn,
-          { backgroundColor: pending ? colors.warningSoft : colors.errorSoft },
-        ]}
-      >
+      <View style={[styles.card, styles.cardColumn, { backgroundColor: colors.errorSoft }]}>
         <View style={styles.rowTop}>
-          <Ionicons name={pending ? 'time' : 'close-circle'} size={20} color={fg} />
+          <Ionicons name="close-circle" size={20} color={colors.error} />
           <View style={styles.texts}>
-            <Text style={[styles.title, { color: fg }]}>
-              {pending ? 'Anulada (pendiente SUNAT)' : 'Comprobante anulado'}
-            </Text>
+            <Text style={[styles.title, { color: colors.error }]}>Comprobante anulado</Text>
             <Text style={styles.number}>{invoice.displayNumber}</Text>
           </View>
         </View>
-        {pending && (
-          <Text style={styles.errorMsg}>
-            La baja se enviará a SUNAT en el próximo resumen diario.
-          </Text>
-        )}
         {!!invoice.voidReason && <Text style={styles.errorMsg}>Motivo: {invoice.voidReason}</Text>}
       </View>
     );
