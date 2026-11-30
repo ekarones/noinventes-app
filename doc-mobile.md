@@ -3,7 +3,7 @@
 Documento dirigido al backend Laravel (`/api/mobile`). Registra qué se pidió, qué se entregó, y
 las garantías de las que la app depende.
 
-- **Base URL:** `https://stockly.mizonaonline.com/api/mobile` (multitenant — un host raíz sirve N tiendas).
+- **Base URL:** `https://app.noinventes.com/api/mobile` (multitenant — un solo host sirve N tiendas; la tienda se elige por el header `X-Tenant`).
 - **Tenant (obligatorio):** header `X-Tenant: <subdomain>` en TODAS las requests (login incluido). Sin él → `400`.
 - **Auth:** `Authorization: Bearer <token>`. Un `401` cierra sesión globalmente en la app.
 - **Roles:** un admin recibe `403` en endpoints de vendedor y viceversa.
