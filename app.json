@@ -59,6 +59,11 @@
         }
       ]
     ],
-    "owner": "mizonaonline"
+    "owner": "mizonaonline",
+    "extra": {
+      "eas": {
+        "projectId": "bff9e91b-4c75-495d-b7fc-752820e3cdd4"
+      }
+    }
   }
 }

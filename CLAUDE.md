@@ -148,8 +148,8 @@ npx tsc --noEmit   # type-check; there is NO lint and NO test runner
 ## App identity
 
 `app.json`: display name **"No inventes"**, slug `noinventes`, package / bundle id
-`com.noinventes.app`, EAS project `@mizonaonline/noinventes` (`extra.eas.projectId` is written
-by `eas init`). This is a separate app from the old Stockly (`com.stockly.app`) and Monatekeda
+`com.noinventes.app`, EAS project `@mizonaonline/noinventes` (`extra.eas.projectId`
+`bff9e91b-4c75-495d-b7fc-752820e3cdd4`). This is a separate app from the old Stockly (`com.stockly.app`) and Monatekeda
 builds, so its APK installs alongside them instead of updating them. Camera, photos,
 media-library and Bluetooth (+ fine location, which Android requires for BT scanning)
 permissions are declared there.
