@@ -2,7 +2,7 @@ import { Alert, Linking } from 'react-native';
 import { useAuth } from '../context/AuthContext';
 import ProfileScaffold from '../components/ProfileScaffold';
 
-// Support contact — reemplazar con los datos reales de monatekeda.
+// Support contact — reemplazar con los datos reales de No inventes.
 // WhatsApp: solo dígitos con código de país (ej. '51999888777'). Deja '' para
 // usar el correo. Si ambos están vacíos, la fila avisa que no está configurado.
 const SUPPORT_WHATSAPP = '51953253845';

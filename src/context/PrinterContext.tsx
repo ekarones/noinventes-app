@@ -13,7 +13,7 @@ import {
   type PrinterDevice,
 } from '../services/printer';
 
-const STORAGE_KEY = '@monatekeda/printer';
+const STORAGE_KEY = '@noinventes/printer';
 
 type PrinterContextValue = {
   /** False on iOS and in Expo Go — the UI hides the feature entirely. */

@@ -1,17 +1,17 @@
 {
   "expo": {
     "name": "No inventes",
-    "slug": "stockly",
+    "slug": "noinventes",
     "version": "1.1.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.stockly.app"
+      "bundleIdentifier": "com.noinventes.app"
     },
     "android": {
-      "package": "com.stockly.app",
+      "package": "com.noinventes.app",
       "adaptiveIcon": {
         "backgroundColor": "#ffffff",
         "foregroundImage": "./assets/android-icon-foreground.png"
@@ -59,11 +59,6 @@
         }
       ]
     ],
-    "owner": "mizonaonline",
-    "extra": {
-      "eas": {
-        "projectId": "348db70d-c701-4722-8c43-27d3fd5e6af0"
-      }
-    }
+    "owner": "mizonaonline"
   }
 }
