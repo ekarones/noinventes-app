@@ -4,7 +4,14 @@ import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../theme/colors';
 import { FONT_SIZE, FONT_FAMILY, SPACING } from '../theme/tokens';
 import { usePrinter } from '../context/PrinterContext';
-import { fetchLabelPayload, LABEL_SIZE, type LabelRequestItem } from '../api/admin/labels';
+import {
+  DEFAULT_LABEL_FIELDS,
+  fetchLabelPayload,
+  LABEL_SIZE,
+  labelHasContent,
+  type LabelFields,
+  type LabelRequestItem,
+} from '../api/admin/labels';
 import { formatPrice } from '../utils/format';
 import { hapticSuccess } from '../utils/haptics';
 import BottomSheet from './BottomSheet';
@@ -55,6 +62,8 @@ export default function LabelPrintSheet({
   // choice for the whole batch. Only meaningful for variable products; a simple
   // one has no attributes to pick.
   const [printedAttributeIds, setPrintedAttributeIds] = useState<number[]>([]);
+  // Which sections of the sticker get printed (name, price, QR, code as text).
+  const [fields, setFields] = useState<LabelFields>(DEFAULT_LABEL_FIELDS);
 
   const rows = useMemo<LabelRow[]>(() => {
     if (product.type !== 'variable') {
@@ -87,6 +96,7 @@ export default function LabelPrintSheet({
       // Default to every attribute on — same sticker the batch printed before
       // this control existed. The admin turns off the ones they don't want.
       setPrintedAttributeIds(product.attributes.map((a) => a.id));
+      setFields(DEFAULT_LABEL_FIELDS);
     }
   }, [visible, product.attributes]);
 
@@ -96,7 +106,20 @@ export default function LabelPrintSheet({
     );
   }
 
+  function toggleField(key: keyof LabelFields) {
+    setFields((prev) => ({ ...prev, [key]: !prev[key] }));
+  }
+
   const total = Object.values(quantities).reduce((n, q) => n + q, 0);
+  // A real attribute of this product to show the two formats with, e.g.
+  // "Talla: M" vs "M". Null when no attribute is printed (then the choice is moot).
+  const formatSample = useMemo(() => {
+    const attr = product.attributes.find((a) => printedAttributeIds.includes(a.id));
+    const value = attr?.values[0]?.value;
+    return attr && value ? { name: attr.name, value } : null;
+  }, [product.attributes, printedAttributeIds]);
+  // Everything switched off is a 422 (and would waste roll): block it here.
+  const hasContent = labelHasContent(fields);
 
   function step(key: string, delta: number) {
     setQuantities((prev) => {
@@ -113,7 +136,7 @@ export default function LabelPrintSheet({
         variationId: r.variationId,
         quantity: quantities[r.key],
       }));
-    if (items.length === 0) return;
+    if (items.length === 0 || !hasContent) return;
 
     setPrinting(true);
     try {
@@ -121,7 +144,8 @@ export default function LabelPrintSheet({
       // product has none, and then the field is meaningless.
       const { payload, encoding } = await fetchLabelPayload(
         items,
-        product.attributes.length > 0 ? printedAttributeIds : undefined
+        product.attributes.length > 0 ? printedAttributeIds : undefined,
+        fields
       );
 
       // The server skips a line whose product vanished, so a batch can come
@@ -161,10 +185,16 @@ export default function LabelPrintSheet({
       footer={
         canPrint ? (
           <Button
-            label={total === 0 ? 'Elige una cantidad' : `Imprimir ${total} etiqueta${total === 1 ? '' : 's'}`}
+            label={
+              !hasContent
+                ? 'Elige qué imprimir'
+                : total === 0
+                  ? 'Elige una cantidad'
+                  : `Imprimir ${total} etiqueta${total === 1 ? '' : 's'}`
+            }
             icon="print-outline"
             onPress={handlePrint}
-            disabled={total === 0}
+            disabled={total === 0 || !hasContent}
             loading={printing}
           />
         ) : (
@@ -193,6 +223,24 @@ export default function LabelPrintSheet({
             </Text>
           </View>
 
+          {/* What goes on the sticker — one choice for the whole batch. */}
+          <View style={styles.attrBlock}>
+            <Text style={styles.attrCaption}>Contenido de la etiqueta</Text>
+            <ChipRow>
+              <Chip label="Nombre" active={fields.showName} onPress={() => toggleField('showName')} />
+              <Chip label="Precio" active={fields.showPrice} onPress={() => toggleField('showPrice')} />
+              <Chip label="QR" active={fields.showQr} onPress={() => toggleField('showQr')} />
+              <Chip
+                label="Código en texto"
+                active={fields.showCodeText}
+                onPress={() => toggleField('showCodeText')}
+              />
+            </ChipRow>
+            {!hasContent && (
+              <Text style={styles.attrHint}>Elige al menos una opción para imprimir.</Text>
+            )}
+          </View>
+
           {/* Which attributes land on the sticker — one choice for the whole
               batch. Off = that attribute is left off every label. Hidden for a
               simple product, which has none. */}
@@ -211,8 +259,27 @@ export default function LabelPrintSheet({
               </ChipRow>
               {printedAttributeIds.length === 0 && (
                 <Text style={styles.attrHint}>
-                  La etiqueta saldrá sin atributos: solo nombre, precio y código.
+                  La etiqueta saldrá sin atributos.
                 </Text>
+              )}
+              {/* How each attribute reads. Only a format choice, so it hides when
+                  no attribute is printed. */}
+              {formatSample && (
+                <Text style={styles.attrCaption}>Formato de los atributos</Text>
+              )}
+              {formatSample && (
+                <ChipRow>
+                  <Chip
+                    label={`${formatSample.name}: ${formatSample.value}`}
+                    active={fields.showAttributeNames}
+                    onPress={() => setFields((prev) => ({ ...prev, showAttributeNames: true }))}
+                  />
+                  <Chip
+                    label={formatSample.value}
+                    active={!fields.showAttributeNames}
+                    onPress={() => setFields((prev) => ({ ...prev, showAttributeNames: false }))}
+                  />
+                </ChipRow>
               )}
             </View>
           )}

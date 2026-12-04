@@ -77,6 +77,8 @@ type RawAdminVariation = {
   code: string;
   unit_value: string;
   final_price: string;
+  // Optional: a server build older than the field leaves it out.
+  description?: string | null;
   // Returned by index/store/update (shared shape). Optional + defensive in case
   // an older server build omits it; `null` when the variation has no image.
   image_url?: string | null;
@@ -153,6 +155,7 @@ function mapVariation(v: RawAdminVariation): AdminVariation {
     code: v.code,
     unitValue: parseFloat(v.unit_value),
     finalPrice: parseFloat(v.final_price),
+    description: v.description || null,
     imageUrl: v.image_url ?? null,
     imageThumbUrl: v.image_thumb_url,
     attributeValues: v.attribute_values ?? [],
@@ -205,6 +208,34 @@ export async function fetchAdminProductVariations(productId: number): Promise<Ad
     `/admin/products/${productId}/variations`
   );
   return res.data.map(mapVariation);
+}
+
+// GET /admin/lookup — the admin's twin of the seller's /lookup: resolves a
+// scanned QR to a product or one of its variations. Unlike the seller's it also
+// finds private products. Throws ApiError: 404 if the code matches nothing, 422
+// if it is a variable parent's code (only a variation's code is scannable).
+//
+// The screen only needs to know where to go, so this keeps just the ids and the
+// name, not the stock breakdown the response also carries: the product detail
+// fetches its own, fresh.
+export type AdminLookupResult = {
+  productId: number;
+  productName: string;
+  /** The scanned variation, or null when the code is a simple product's. */
+  variationId: number | null;
+};
+
+export async function adminLookupByCode(code: string): Promise<AdminLookupResult> {
+  const res = await apiRequest<{
+    type: 'product' | 'variation';
+    product: { id: number; name: string };
+    variation: { id: number } | null;
+  }>(`/admin/lookup?code=${encodeURIComponent(code)}`);
+  return {
+    productId: res.product.id,
+    productName: res.product.name,
+    variationId: res.type === 'variation' ? res.variation?.id ?? null : null,
+  };
 }
 
 // ---- Product CRUD ----
@@ -365,6 +396,8 @@ export type CreateVariationPayload = {
   // One value id per attribute. Must cover EXACTLY the attribute set the
   // product already uses (no more, no less) — the server 422s otherwise.
   attributeValueIds: number[];
+  // Optional long text of its own; empty = none (the parent's is shown instead).
+  description?: string | null;
 };
 
 // POST /admin/products/{id}/variations — 422 if the product isn't `variable`,
@@ -386,6 +419,7 @@ export async function createVariation(
     form.append('unit_value', String(payload.unitValue));
     form.append('final_price', String(payload.finalPrice));
     for (const id of payload.attributeValueIds) form.append('attribute_values[]', String(id));
+    if (payload.description) form.append('description', payload.description);
     form.append('image', filePart(imageUri));
     await apiRequest(path, { method: 'POST', body: form });
     return;
@@ -398,17 +432,20 @@ export async function createVariation(
       unit_value: payload.unitValue,
       final_price: payload.finalPrice,
       attribute_values: payload.attributeValueIds,
+      ...(payload.description ? { description: payload.description } : null),
     },
   });
 }
 
-// PUT /admin/product-variations/{id} — edits code + prices (the attribute combo
-// is immutable). 422 on a duplicate code within the product. A new `image`
-// replaces the reference photo; since multipart can't be sent as PUT, that path
-// POSTs with `_method=PUT` (Laravel method spoofing), same as updateProduct.
+// PUT /admin/product-variations/{id} — edits code, prices and description (the
+// attribute combo is immutable). `description: null` clears it; it is always
+// sent, because leaving it out would keep the old text. 422 on a duplicate code
+// within the product. A new `image` replaces the reference photo; since
+// multipart can't be sent as PUT, that path POSTs with `_method=PUT` (Laravel
+// method spoofing), same as updateProduct.
 export async function updateVariation(
   variationId: number,
-  payload: { code: string; unitValue: number; finalPrice: number },
+  payload: { code: string; unitValue: number; finalPrice: number; description: string | null },
   imageUri?: string
 ): Promise<void> {
   const path = `/admin/product-variations/${variationId}`;
@@ -418,6 +455,9 @@ export async function updateVariation(
     form.append('code', payload.code);
     form.append('unit_value', String(payload.unitValue));
     form.append('final_price', String(payload.finalPrice));
+    // Multipart has no null. An empty string reaches Laravel as null (its
+    // ConvertEmptyStringsToNull middleware), which clears the field.
+    form.append('description', payload.description ?? '');
     form.append('image', filePart(imageUri));
     form.append('_method', 'PUT');
     await apiRequest(path, { method: 'POST', body: form });
@@ -430,6 +470,7 @@ export async function updateVariation(
       code: payload.code,
       unit_value: payload.unitValue,
       final_price: payload.finalPrice,
+      description: payload.description,
     },
   });
 }

@@ -67,6 +67,8 @@ type RawVariation = {
   code: string;
   unit_value: string;
   final_price: string;
+  // Optional: a server build older than the field leaves it out.
+  description?: string | null;
   image_url: string | null;
   image_thumb_url: string | null;
   stock: number;
@@ -125,6 +127,7 @@ function mapVariation(v: RawVariation): Variation {
     code: v.code,
     unitValue: parseFloat(v.unit_value),
     finalPrice: parseFloat(v.final_price),
+    description: v.description || null,
     imageUrl: v.image_url,
     imageThumbUrl: v.image_thumb_url,
     stock: v.stock,

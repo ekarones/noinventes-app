@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Alert, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { fetchAdminProducts } from '../api/admin/products';
+import { adminLookupByCode, fetchAdminProducts } from '../api/admin/products';
+import { ApiError } from '../api/client';
 import { fetchAdminCategories } from '../api/admin/categories';
 import { usePagedList } from '../hooks/usePagedList';
 import type { Palette } from '../theme/colors';
@@ -17,6 +18,7 @@ import Select from '../components/Select';
 import ScreenTitle from '../components/ScreenTitle';
 import SearchBar from '../components/SearchBar';
 import EmptyState from '../components/EmptyState';
+import QRScannerModal from '../components/QRScannerModal';
 import { formatPriceRange } from '../utils/format';
 import { useDebounce } from '../hooks/useDebounce';
 import { ADMIN_DEFAULT_SORT, PRODUCT_SORT_OPTIONS } from '../utils/sortOptions';
@@ -49,6 +51,7 @@ export default function AdminProductsScreen({ navigation }: Props) {
 
   const [categories, setCategories] = useState<AdminCategory[]>([]);
   const [categoryId, setCategoryId] = useState<number | null>(null);
+  const [scannerVisible, setScannerVisible] = useState(false);
 
   useEffect(() => {
     fetchAdminCategories()
@@ -90,6 +93,28 @@ export default function AdminProductsScreen({ navigation }: Props) {
       list.loadPage(1);
     }, [list.loadPage])
   );
+
+  // Resolve a scanned QR via GET /admin/lookup and open the product. Unlike the
+  // seller's catalogue this also finds private products. A variation's code
+  // opens its parent with that variation highlighted.
+  async function handleScanned(code: string) {
+    setScannerVisible(false);
+    try {
+      const result = await adminLookupByCode(code);
+      navigation.navigate('AdminProductDetail', {
+        product: { id: result.productId, name: result.productName },
+        variationId: result.variationId ?? undefined,
+      });
+    } catch (e) {
+      if (e instanceof ApiError) {
+        if (e.status === 401) return; // handled globally
+        // 422 → a variable parent's code (scan a variation); 404 → not found.
+        Alert.alert(e.status === 422 ? 'Producto con variaciones' : 'Código no válido', e.message);
+        return;
+      }
+      Alert.alert('Error', 'No se pudo buscar el producto.');
+    }
+  }
 
   function renderItem({ item }: { item: AdminProductRow }) {
     const variable = item.type === 'variable';
@@ -136,6 +161,15 @@ export default function AdminProductsScreen({ navigation }: Props) {
         }
         actions={
           <View style={styles.headerActions}>
+            <TouchableOpacity
+              style={styles.trashBtn}
+              onPress={() => setScannerVisible(true)}
+              activeOpacity={ROW_PRESS_OPACITY}
+              accessibilityRole="button"
+              accessibilityLabel="Escanear código QR"
+            >
+              <Ionicons name="qr-code-outline" size={18} color="#16213a" />
+            </TouchableOpacity>
             <TouchableOpacity
               style={styles.trashBtn}
               onPress={() => navigation.navigate('AdminProductsTrash')}
@@ -222,6 +256,12 @@ export default function AdminProductsScreen({ navigation }: Props) {
           />
         }
       />
+
+      <QRScannerModal
+        visible={scannerVisible}
+        onClose={() => setScannerVisible(false)}
+        onScanned={handleScanned}
+      />
     </View>
   );
 }
@@ -231,7 +271,7 @@ const makeStyles = (colors: Palette) =>
     container: { flex: 1, backgroundColor: colors.background },
     headerActions: { flexDirection: 'row', gap: 8 },
     // The 5a header buttons — both use the raised amber pill from the management
-    // headers (amber fill, navy hairline, drop shadow): a square trash + "Nuevo".
+    // headers (amber fill, navy hairline, drop shadow): square QR + trash, "Nuevo".
     trashBtn: {
       width: 44,
       height: 44,

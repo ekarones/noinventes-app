@@ -132,8 +132,10 @@ export default function ProductDetailScreen({ route, navigation }: Props) {
   }, [stock]);
 
   // Only offer the info button when there's something to show.
-  const hasInfo =
-    !!product.description || !!product.shortDescription || product.tags.length > 0;
+  // A chosen variation's own description replaces the product's; without one,
+  // the product's is shown (the API's rule).
+  const description = selected?.description ?? product.description;
+  const hasInfo = !!description || !!product.shortDescription || product.tags.length > 0;
 
   const needsVariation = isVariable && !selected;
   const canAdd = !needsVariation && stock > 0;
@@ -405,10 +407,12 @@ export default function ProductDetailScreen({ route, navigation }: Props) {
             <Text style={styles.infoText}>{product.shortDescription}</Text>
           </View>
         )}
-        {!!product.description && (
+        {!!description && (
           <View style={styles.infoBlock}>
-            <Text style={styles.infoLabel}>Descripción</Text>
-            <Text style={styles.infoText}>{product.description}</Text>
+            <Text style={styles.infoLabel}>
+              {selected?.description ? `Descripción · ${variationLabel(selected)}` : 'Descripción'}
+            </Text>
+            <Text style={styles.infoText}>{description}</Text>
           </View>
         )}
         {product.tags.length > 0 && (

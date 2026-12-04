@@ -43,6 +43,9 @@ export default function AdminVariationFormScreen({ route, navigation }: Props) {
     editing ? String(variation!.finalPrice) : productFinalPrice != null ? String(productFinalPrice) : ''
   );
 
+  // Its own long text. Empty = none, and the catalogue shows the product's.
+  const [description, setDescription] = useState(variation?.description ?? '');
+
   const [attributes, setAttributes] = useState<AdminAttribute[]>([]);
   const [loadingAttrs, setLoadingAttrs] = useState(!editing);
   // attributeId → selected value id
@@ -109,14 +112,26 @@ export default function AdminVariationFormScreen({ route, navigation }: Props) {
       if (editing) {
         await updateVariation(
           variation!.id,
-          { code: code.trim(), unitValue: unit, finalPrice: price },
+          {
+            code: code.trim(),
+            unitValue: unit,
+            finalPrice: price,
+            // Blank sends null, which clears a description it had.
+            description: description.trim() || null,
+          },
           imageUri ?? undefined
         );
         showToast('Variación actualizada', 'checkmark-circle');
       } else {
         await createVariation(
           productId,
-          { code: code.trim() || undefined, unitValue: unit, finalPrice: price, attributeValueIds: orderedValueIds },
+          {
+            code: code.trim() || undefined,
+            unitValue: unit,
+            finalPrice: price,
+            attributeValueIds: orderedValueIds,
+            description: description.trim() || null,
+          },
           imageUri ?? undefined
         );
         showToast('Variación creada', 'checkmark-circle');
@@ -303,6 +318,25 @@ export default function AdminVariationFormScreen({ route, navigation }: Props) {
             </Text>
           )}
         </View>
+
+        {/* Description — optional, the variation's own text */}
+        <View style={styles.card}>
+          <View>
+            <Text style={styles.label}>Descripción</Text>
+            <TextInput
+              style={styles.textarea}
+              value={description}
+              onChangeText={setDescription}
+              placeholder="Ej. Tejido reforzado, solo en esta talla…"
+              placeholderTextColor="rgba(22, 33, 58, 0.35)"
+              multiline
+              textAlignVertical="top"
+            />
+            <Text style={styles.hint}>
+              Opcional. Si la dejas vacía, el catálogo muestra la descripción del producto.
+            </Text>
+          </View>
+        </View>
       </ScrollView>
 
       <View style={styles.footer}>
@@ -387,6 +421,19 @@ const makeStyles = (colors: Palette) =>
       fontSize: 15.5,
       fontFamily: FONT_FAMILY.extrabold,
       color: colors.primary,
+    },
+    // Same multi-line field as the product form's description.
+    textarea: {
+      minHeight: 78,
+      paddingHorizontal: 14,
+      paddingVertical: 11,
+      borderWidth: 1.5,
+      borderColor: colors.controlBorder,
+      borderRadius: 15,
+      fontSize: 14.5,
+      fontFamily: FONT_FAMILY.bold,
+      color: colors.primary,
+      lineHeight: 20,
     },
     twoCols: { flexDirection: 'row', gap: 10 },
     col: { flex: 1 },

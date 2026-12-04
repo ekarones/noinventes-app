@@ -84,7 +84,9 @@ export type TabParamList = {
 // best-seller, and a product detail leads on to the whole edit sub-flow — so the
 // sub-flow has to be reachable from wherever the detail was pushed.
 type AdminProductRoutes = {
-  AdminProductDetail: { product: ProductSeed };
+  // variationId: arriving from a scanned variation QR — that variation is
+  // highlighted and scrolled into view.
+  AdminProductDetail: { product: ProductSeed; variationId?: number };
   // `product` absent = creating a new one.
   AdminProductForm: { product?: AdminProductDetail };
   AdminProductImages: { productId: number; productName: string };

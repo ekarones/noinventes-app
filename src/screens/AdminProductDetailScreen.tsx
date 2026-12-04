@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState, type ComponentRef } from 'react';
 import {
   Alert,
   RefreshControl,
@@ -43,7 +43,7 @@ export default function AdminProductDetailScreen({ route, navigation }: Props) {
   const colors = useTheme();
   const styles = useThemedStyles(makeStyles);
   const { showToast } = useToast();
-  const { product } = route.params;
+  const { product, variationId } = route.params;
   const [detail, setDetail] = useState<AdminProductDetail | null>(null);
   const [variations, setVariations] = useState<AdminVariation[]>([]);
   const [loading, setLoading] = useState(true);
@@ -58,6 +58,17 @@ export default function AdminProductDetailScreen({ route, navigation }: Props) {
   const [printerOpen, setPrinterOpen] = useState(false);
   // The QR sheet: holds the code + title to show, or null when closed.
   const [qr, setQr] = useState<{ code: string; title: string } | null>(null);
+
+  // A scanned variation: scroll to its card once it has been laid out. Only the
+  // first time — a reload on focus (back from the stock editor) must not yank
+  // the list away from where the admin left it.
+  const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
+  const scrolledToScan = useRef(false);
+  function onVariationLayout(id: number, y: number) {
+    if (id !== variationId || scrolledToScan.current) return;
+    scrolledToScan.current = true;
+    scrollRef.current?.scrollTo({ y: Math.max(0, y - SPACING.sm), animated: true });
+  }
 
   const load = useCallback(async (isRefresh = false) => {
     isRefresh ? setRefreshing(true) : setLoading(true);
@@ -180,6 +191,7 @@ export default function AdminProductDetailScreen({ route, navigation }: Props) {
         />
       ) : (
         <ScrollView
+          ref={scrollRef}
           contentContainerStyle={{ padding: SPACING.sm, paddingBottom: SPACING['2xl'] }}
           showsVerticalScrollIndicator={false}
           refreshControl={
@@ -367,7 +379,11 @@ export default function AdminProductDetailScreen({ route, navigation }: Props) {
                 <Text style={styles.muted}>Ninguna variación coincide con el filtro.</Text>
               ) : (
                 filter.shown.map((v) => (
-                  <View key={v.id} style={styles.varCard}>
+                  <View
+                    key={v.id}
+                    style={[styles.varCard, v.id === variationId && styles.varCardScanned]}
+                    onLayout={(e) => onVariationLayout(v.id, e.nativeEvent.layout.y)}
+                  >
                     <View style={styles.varHeader}>
                       <ProductImage uri={v.imageThumbUrl} style={styles.varThumb} iconSize={32} />
                       <View style={styles.varInfo}>
@@ -376,6 +392,11 @@ export default function AdminProductDetailScreen({ route, navigation }: Props) {
                         </View>
                         <Text style={styles.varName}>{variationLabel(v)}</Text>
                         <Text style={styles.varPrice}>{formatPrice(v.finalPrice)}</Text>
+                        {!!v.description && (
+                          <Text style={styles.varDescription} numberOfLines={3}>
+                            {v.description}
+                          </Text>
+                        )}
                       </View>
                       <View style={styles.varActions}>
                         <TouchableOpacity
@@ -691,6 +712,14 @@ const makeStyles = (colors: Palette) => StyleSheet.create({
   varInfo: { flex: 1 },
   varOverline: { flexDirection: 'row', marginBottom: SPACING.hairline },
   varName: { fontSize: FONT_SIZE.subheading, fontFamily: FONT_FAMILY.extrabold, color: colors.primary, marginTop: SPACING.xs },
+  // The variation a QR scan pointed at: the chrome colour, a step thicker.
+  varCardScanned: { borderWidth: 2, borderColor: colors.chromeFill },
+  varDescription: {
+    fontFamily: FONT_FAMILY.regular,
+    fontSize: FONT_SIZE.caption,
+    color: colors.textSecondary,
+    marginTop: SPACING.xs,
+  },
   varPrice: {
     fontSize: FONT_SIZE.subheading,
     fontFamily: FONT_FAMILY.black,

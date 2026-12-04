@@ -72,6 +72,9 @@ export type Variation = {
   code: string;
   unitValue: number;
   finalPrice: number;
+  // The variation's own long text. Null when it has none: fall back to the
+  // parent product's description.
+  description: string | null;
   imageUrl: string | null;
   imageThumbUrl: string | null;
   stock: number;
@@ -486,6 +489,9 @@ export type AdminVariation = {
   code: string;
   unitValue: number;
   finalPrice: number;
+  // The variation's own long text. Null when it has none: fall back to the
+  // parent product's description.
+  description: string | null;
   imageUrl: string | null;
   imageThumbUrl: string | null;
   attributeValues: AttributeValue[];
