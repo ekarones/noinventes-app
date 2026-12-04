@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useState } from 'react';
 import {
   Alert,
+  Keyboard,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -53,6 +54,8 @@ export default function AdminCategoriesScreen({ navigation }: Props) {
   const [editing, setEditing] = useState<AdminCategory | null>(null);
   const [name, setName] = useState('');
   const [parentId, setParentId] = useState<number | null>(null);
+  // The parent combo box: its list unfolds inline, under the control.
+  const [parentOpen, setParentOpen] = useState(false);
   const [saving, setSaving] = useState(false);
 
   const load = useCallback(
@@ -110,6 +113,7 @@ export default function AdminCategoriesScreen({ navigation }: Props) {
     setEditing(null);
     setName('');
     setParentId(null);
+    setParentOpen(false);
     setFormOpen(true);
   }
 
@@ -117,6 +121,7 @@ export default function AdminCategoriesScreen({ navigation }: Props) {
     setEditing(c);
     setName(c.name);
     setParentId(c.parentId);
+    setParentOpen(false);
     setFormOpen(true);
   }
 
@@ -206,7 +211,22 @@ export default function AdminCategoriesScreen({ navigation }: Props) {
     );
   }
 
-  const parentChips = [{ id: null as number | null, name: 'Ninguna (raíz)' }, ...parentOptions];
+  const parentChoices = [
+    { id: null as number | null, name: 'Ninguna (raíz)', depth: 0, hasChildren: false },
+    ...parentOptions,
+  ];
+  const parentName = parentChoices.find((p) => p.id === parentId)?.name ?? 'Ninguna (raíz)';
+
+  function toggleParentList() {
+    // The name field opens with the keyboard up, which would cover the list.
+    Keyboard.dismiss();
+    setParentOpen((o) => !o);
+  }
+
+  function pickParent(id: number | null) {
+    setParentId(id);
+    setParentOpen(false);
+  }
 
   return (
     <View style={styles.container}>
@@ -300,24 +320,67 @@ export default function AdminCategoriesScreen({ navigation }: Props) {
         />
 
         <Text style={styles.fieldLabel}>Categoría padre</Text>
-        <View style={styles.chips}>
-          {parentChips.map((p) => {
-            const active = parentId === p.id;
-            return (
-              <TouchableOpacity
-                key={String(p.id)}
-                style={[styles.chip, active && styles.chipActive]}
-                onPress={() => setParentId(p.id)}
-                activeOpacity={ROW_PRESS_OPACITY}
-                accessibilityRole="button"
-              >
-                <Text style={[styles.chipText, active && styles.chipTextActive]} numberOfLines={1}>
-                  {p.name}
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
-        </View>
+        {/* A combo box. Its list unfolds inside the sheet instead of opening a
+            second sheet on top of this one — a modal inside a modal. */}
+        <TouchableOpacity
+          style={[styles.combo, parentOpen && styles.comboOpen]}
+          onPress={toggleParentList}
+          activeOpacity={ROW_PRESS_OPACITY}
+          accessibilityRole="button"
+          accessibilityLabel="Categoría padre"
+          accessibilityState={{ expanded: parentOpen }}
+        >
+          <Ionicons name="folder-outline" size={17} color="rgba(22, 33, 58, 0.55)" />
+          <Text style={[styles.comboText, parentId == null && styles.comboTextRoot]} numberOfLines={1}>
+            {parentName}
+          </Text>
+          <Ionicons
+            name={parentOpen ? 'chevron-up' : 'chevron-down'}
+            size={17}
+            color="rgba(22, 33, 58, 0.55)"
+          />
+        </TouchableOpacity>
+
+        {parentOpen && (
+          <ScrollView
+            style={styles.comboList}
+            nestedScrollEnabled
+            keyboardShouldPersistTaps="handled"
+          >
+            {parentChoices.map((p, idx) => {
+              const active = parentId === p.id;
+              return (
+                <TouchableOpacity
+                  key={String(p.id)}
+                  style={[
+                    styles.comboRow,
+                    idx > 0 && styles.rowDivided,
+                    // The tree's own indentation, so a subcategory reads as one.
+                    { paddingLeft: 12 + p.depth * 16 },
+                    active && styles.comboRowActive,
+                  ]}
+                  onPress={() => pickParent(p.id)}
+                  activeOpacity={ROW_PRESS_OPACITY}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: active }}
+                >
+                  <Ionicons
+                    name={p.id == null ? 'git-network-outline' : p.hasChildren ? 'folder-outline' : 'pricetag-outline'}
+                    size={15}
+                    color={active ? colors.primary : 'rgba(22, 33, 58, 0.45)'}
+                  />
+                  <Text
+                    style={[styles.comboRowText, active && styles.comboRowTextActive]}
+                    numberOfLines={1}
+                  >
+                    {p.name}
+                  </Text>
+                  {active && <Ionicons name="checkmark" size={17} color={colors.primary} />}
+                </TouchableOpacity>
+              );
+            })}
+          </ScrollView>
+        )}
         <Text style={styles.hint}>No puede anidarse bajo sí misma ni bajo sus descendientes.</Text>
       </BottomSheet>
     </View>
@@ -371,11 +434,35 @@ const makeStyles = (colors: Palette) =>
       fontFamily: FONT_FAMILY.extrabold,
       color: colors.primary,
     },
-    chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
-    chip: { height: 38, paddingHorizontal: 13, borderRadius: 12, borderWidth: 1.5, borderColor: colors.controlBorder, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
-    chipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
-    chipText: { fontSize: 13, fontFamily: FONT_FAMILY.black, color: 'rgba(22, 33, 58, 0.65)' },
-    chipTextActive: { color: '#fff' },
+    // Parent combo box: same frame as the name input above it.
+    combo: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 10,
+      height: 54,
+      paddingHorizontal: 15,
+      borderWidth: 1.5,
+      borderColor: colors.controlBorder,
+      borderRadius: 16,
+      backgroundColor: colors.surface,
+    },
+    comboOpen: { borderColor: colors.primary },
+    comboText: { flex: 1, fontSize: 15, fontFamily: FONT_FAMILY.extrabold, color: colors.primary },
+    comboTextRoot: { color: 'rgba(22, 33, 58, 0.55)' },
+    // The unfolded list: bounded, so a long tree scrolls instead of pushing the
+    // sheet's buttons away.
+    comboList: {
+      maxHeight: 240,
+      marginTop: 6,
+      borderWidth: 1.5,
+      borderColor: colors.controlBorder,
+      borderRadius: 16,
+      backgroundColor: colors.surface,
+    },
+    comboRow: { flexDirection: 'row', alignItems: 'center', gap: 9, minHeight: 44, paddingRight: 12 },
+    comboRowActive: { backgroundColor: colors.fill },
+    comboRowText: { flex: 1, fontSize: 14, fontFamily: FONT_FAMILY.bold, color: 'rgba(22, 33, 58, 0.75)' },
+    comboRowTextActive: { fontFamily: FONT_FAMILY.black, color: colors.primary },
     hint: { fontSize: 11.5, fontFamily: FONT_FAMILY.bold, color: 'rgba(22, 33, 58, 0.45)', marginTop: 9 },
     sheetActions: { flexDirection: 'row', gap: 10 },
     cancelBtn: { height: 54, paddingHorizontal: 20, borderRadius: 17, borderWidth: 1.5, borderColor: colors.controlBorder, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
